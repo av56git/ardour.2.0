@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Ardour>
-  <UI/>
+  <UI>
+    <Option name="color-file" value="@COLOR_THEME@"/>
+    <Option name="flat-buttons" value="1"/>
+    <Option name="timeline-item-gradient-depth" value="0.12"/>
+  </UI>
   <Canvas>
     <Option name="very small font" value="@FONT_VERYSMALL@"/>
     <Option name="very small bold font" value="bold @FONT_VERYSMALL@"/>

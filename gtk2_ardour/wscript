@@ -882,6 +882,7 @@ def build(bld):
     obj              = bld(features = 'subst')
     obj.source       = [ 'default_ui_config.in' ]
     obj.target       = 'default_ui_config'
+    obj.COLOR_THEME  = 'notturno' if bld.env['PROGRAM_NAME'].lower() == 'ardour' else 'dark'
     obj.install_path = bld.env['CONFDIR']
     set_subst_dict(obj, font_subst_dict)
 
