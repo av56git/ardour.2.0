@@ -279,51 +279,11 @@ x86_avx512f_compute_peak(const float *src, uint32_t nframes, float current)
 void
 x86_avx512f_find_peaks(const float *src, uint32_t nframes, float *minf, float *maxf)
 {
-        // Convert to signed integer to prevent any arithmetic overflow errors
-	int32_t frames = static_cast<int32_t>(nframes);
+	uint32_t frames = nframes;
 
 	// Broadcast the current min and max values to all elements of the ZMM register
 	__m512 zmin = _mm512_set1_ps(*minf);
 	__m512 zmax = _mm512_set1_ps(*maxf);
-
-
-	// Compute single/4/8 min/max of unaligned portion until alignment is reached
-	while (frames > 0) {
-		if (IS_ALIGNED_TO(src, sizeof(__m512))) {
-			break;
-		}
-
-		if (frames >= 8 && IS_ALIGNED_TO(src, sizeof(__m256))) {
-			__m512 x = _mm512_castps256_ps512(_mm256_load_ps(src));
-
-			zmin = _mm512_min_ps(zmin, x);
-			zmax = _mm512_max_ps(zmax, x);
-
-			src += 8;
-			frames -= 8;
-			continue;
-		}
-
-		if (frames >= 4 && IS_ALIGNED_TO(src, sizeof(__m128))) {
-			__m512 x = _mm512_castps128_ps512(_mm_load_ps(src));
-
-			zmin = _mm512_min_ps(zmin, x);
-			zmax = _mm512_max_ps(zmax, x);
-
-			src += 4;
-			frames -= 4;
-			continue;
-		}
-
-		// Pointers are aligned to float boundaries (4 bytes)
-		__m512 x = _mm512_castps128_ps512(_mm_load_ss(src));
-
-		zmin = _mm512_min_ps(zmin, x);
-		zmax = _mm512_max_ps(zmax, x);
-
-		++src;
-		--frames;
-	}
 
 	while (frames >= 256) {
 #if defined(COMPILER_MSVC)
@@ -333,23 +293,23 @@ x86_avx512f_find_peaks(const float *src, uint32_t nframes, float *minf, float *m
 #else
 		__builtin_prefetch(reinterpret_cast<void const *>(src + 256), 0, 0);
 #endif
-		__m512 x0 = _mm512_load_ps(src + 0);
-		__m512 x1 = _mm512_load_ps(src + 16);
-		__m512 x2 = _mm512_load_ps(src + 32);
-		__m512 x3 = _mm512_load_ps(src + 48);
-		__m512 x4 = _mm512_load_ps(src + 64);
-		__m512 x5 = _mm512_load_ps(src + 80);
-		__m512 x6 = _mm512_load_ps(src + 96);
-		__m512 x7 = _mm512_load_ps(src + 112);
+		__m512 x0 = _mm512_loadu_ps(src + 0);
+		__m512 x1 = _mm512_loadu_ps(src + 16);
+		__m512 x2 = _mm512_loadu_ps(src + 32);
+		__m512 x3 = _mm512_loadu_ps(src + 48);
+		__m512 x4 = _mm512_loadu_ps(src + 64);
+		__m512 x5 = _mm512_loadu_ps(src + 80);
+		__m512 x6 = _mm512_loadu_ps(src + 96);
+		__m512 x7 = _mm512_loadu_ps(src + 112);
 
-		__m512 x8 = _mm512_load_ps(src +  128);
-		__m512 x9 = _mm512_load_ps(src +  144);
-		__m512 x10 = _mm512_load_ps(src + 160);
-		__m512 x11 = _mm512_load_ps(src + 176);
-		__m512 x12 = _mm512_load_ps(src + 192);
-		__m512 x13 = _mm512_load_ps(src + 208);
-		__m512 x14 = _mm512_load_ps(src + 224);
-		__m512 x15 = _mm512_load_ps(src + 240);
+		__m512 x8 = _mm512_loadu_ps(src +  128);
+		__m512 x9 = _mm512_loadu_ps(src +  144);
+		__m512 x10 = _mm512_loadu_ps(src + 160);
+		__m512 x11 = _mm512_loadu_ps(src + 176);
+		__m512 x12 = _mm512_loadu_ps(src + 192);
+		__m512 x13 = _mm512_loadu_ps(src + 208);
+		__m512 x14 = _mm512_loadu_ps(src + 224);
+		__m512 x15 = _mm512_loadu_ps(src + 240);
 
 		zmin = _mm512_min_ps(zmin, x0);
 		zmin = _mm512_min_ps(zmin, x1);
@@ -399,14 +359,14 @@ x86_avx512f_find_peaks(const float *src, uint32_t nframes, float *minf, float *m
 #else
 		__builtin_prefetch(reinterpret_cast<void const *>(src + 128), 0, 0);
 #endif
-		__m512 x0 = _mm512_load_ps(src + 0);
-		__m512 x1 = _mm512_load_ps(src + 16);
-		__m512 x2 = _mm512_load_ps(src + 32);
-		__m512 x3 = _mm512_load_ps(src + 48);
-		__m512 x4 = _mm512_load_ps(src + 64);
-		__m512 x5 = _mm512_load_ps(src + 80);
-		__m512 x6 = _mm512_load_ps(src + 96);
-		__m512 x7 = _mm512_load_ps(src + 112);
+		__m512 x0 = _mm512_loadu_ps(src + 0);
+		__m512 x1 = _mm512_loadu_ps(src + 16);
+		__m512 x2 = _mm512_loadu_ps(src + 32);
+		__m512 x3 = _mm512_loadu_ps(src + 48);
+		__m512 x4 = _mm512_loadu_ps(src + 64);
+		__m512 x5 = _mm512_loadu_ps(src + 80);
+		__m512 x6 = _mm512_loadu_ps(src + 96);
+		__m512 x7 = _mm512_loadu_ps(src + 112);
 
 		zmin = _mm512_min_ps(zmin, x0);
 		zmin = _mm512_min_ps(zmin, x1);
@@ -438,10 +398,10 @@ x86_avx512f_find_peaks(const float *src, uint32_t nframes, float *minf, float *m
 #else
 		__builtin_prefetch(reinterpret_cast<void const *>(src + 64), 0, 0);
 #endif
-		__m512 x0 = _mm512_load_ps(src + 0);
-		__m512 x1 = _mm512_load_ps(src + 16);
-		__m512 x2 = _mm512_load_ps(src + 32);
-		__m512 x3 = _mm512_load_ps(src + 48);
+		__m512 x0 = _mm512_loadu_ps(src + 0);
+		__m512 x1 = _mm512_loadu_ps(src + 16);
+		__m512 x2 = _mm512_loadu_ps(src + 32);
+		__m512 x3 = _mm512_loadu_ps(src + 48);
 
 		zmin = _mm512_min_ps(zmin, x0);
 		zmin = _mm512_min_ps(zmin, x1);
@@ -459,7 +419,7 @@ x86_avx512f_find_peaks(const float *src, uint32_t nframes, float *minf, float *m
 
 	// Process the remaining samples 16 at a time
 	while (frames >= 16) {
-		__m512 x = _mm512_load_ps(src);
+		__m512 x = _mm512_loadu_ps(src);
 
 		zmin = _mm512_min_ps(zmin, x);
 		zmax = _mm512_max_ps(zmax, x);
@@ -468,37 +428,12 @@ x86_avx512f_find_peaks(const float *src, uint32_t nframes, float *minf, float *m
 		frames -= 16;
 	}
 
-	// Process the remaining samples 8 at a time
-	while (frames >= 8) {
-		__m512 x = _mm512_castps256_ps512(_mm256_load_ps(src));
-
-		zmin = _mm512_min_ps(zmin, x);
-		zmax = _mm512_max_ps(zmax, x);
-
-		src += 8;
-		frames -= 8;
-	}
-
-	// Process the remaining samples 4 at a time
-	while (frames >= 4) {
-		__m512 x = _mm512_castps128_ps512(_mm_load_ps(src));
-
-		zmin = _mm512_min_ps(zmin, x);
-		zmax = _mm512_max_ps(zmax, x);
-
-		src += 4;
-		frames -= 4;
-	}
-
-	// If there are still some left 2-4 samples, process them one at a time.
-	while (frames > 0) {
-		__m512 x = _mm512_castps128_ps512(_mm_load_ss(src));
-
-		zmin = _mm512_min_ps(zmin, x);
-		zmax = _mm512_max_ps(zmax, x);
-
-		++src;
-		--frames;
+	// Only valid samples may contribute to the extrema, even for one-sided signals.
+	if (frames > 0) {
+		const __mmask16 mask = (1u << frames) - 1;
+		const __m512 x = _mm512_maskz_loadu_ps (mask, src);
+		zmin = _mm512_mask_min_ps (zmin, mask, zmin, x);
+		zmax = _mm512_mask_max_ps (zmax, mask, zmax, x);
 	}
 
 	// Get min and max of the ZMM registers
