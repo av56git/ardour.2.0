@@ -829,9 +829,9 @@ If you still wish to proceed, please use the\n\n\
 					msg.run ();
 					return;
 				}
-				[[fallthrough]];
+				break;
 			case 0:
-				_session->remove_pending_capture_state ();
+				// Keep the recovery file until a save succeeds.
 				break;
 		}
 	}
@@ -989,9 +989,9 @@ If you still wish to proceed, please use the\n\n\
 					msg.run ();
 					return;
 				}
-				[[fallthrough]];
+				break;
 			case 0:
-				_session->remove_pending_capture_state ();
+				// Keep the recovery file until a save succeeds.
 				break;
 		}
 	}
@@ -1058,6 +1058,7 @@ If you still wish to proceed, please use the\n\n\
 		/* ERROR MESSAGE */
 		ArdourMessageDialog msg (string_compose (_("Save As failed: %1"), sa.failure_message));
 		msg.run ();
+		return;
 	}
 
 	/* the logic here may seem odd: why isn't the condition sa.switch_to ?
@@ -1068,8 +1069,7 @@ If you still wish to proceed, please use the\n\n\
 	 * drop all references to media (sources).
 	 */
 
-	if (!sa.include_media && sa.switch_to) {
-		unload_session (false);
+	if (!sa.include_media && sa.switch_to && !unload_session (false)) {
 		load_session (sa.final_session_folder_name, sa.new_name);
 	}
 }
@@ -1123,8 +1123,10 @@ ARDOUR_UI::archive_session ()
 void
 ARDOUR_UI::quick_snapshot_session (bool switch_to_it)
 {
-	if (switch_to_it && _session->dirty ()) {
-		save_state_canfail ("");
+	if (switch_to_it && _session->dirty () && save_state_canfail ("")) {
+		ArdourMessageDialog msg (_main_window, _("Could not save the session."));
+		msg.run ();
+		return;
 	}
 
 	save_state (Glib::DateTime::create_now_local().format ("%FT%H.%M.%S"), switch_to_it);

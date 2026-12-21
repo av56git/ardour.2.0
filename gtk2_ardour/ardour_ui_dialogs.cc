@@ -52,6 +52,7 @@
 #include "actions.h"
 #include "add_route_dialog.h"
 #include "add_video_dialog.h"
+#include "ardour_message.h"
 #include "ardour_ui.h"
 #include "big_clock_window.h"
 #include "big_transport_window.h"
@@ -272,8 +273,15 @@ ARDOUR_UI::unload_session (bool hide_stuff, bool force_unload)
 			// save and continue (and handle unnamed sessions)
 			if (_session->unnamed()) {
 				rename_session (true);
+				if (_session->unnamed ()) {
+					return 1;
+				}
 			}
-			_session->save_state ("");
+			if (save_state_canfail ("")) {
+				ArdourMessageDialog msg (_main_window, _("Could not save the session. It will remain open."));
+				msg.run ();
+				return 1;
+			}
 			break;
 		case 0:
 			// discard/don't save

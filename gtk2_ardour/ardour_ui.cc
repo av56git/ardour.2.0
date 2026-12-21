@@ -1030,6 +1030,9 @@ ARDOUR_UI::finish()
 			case 1:
 				if (unnamed) {
 					rename_session (true);
+					if (_session->unnamed ()) {
+						return;
+					}
 				}
 				/* use the default name */
 				if (save_state_canfail ("")) {
@@ -2234,6 +2237,9 @@ ARDOUR_UI::save_state (const string & name, bool switch_to_it)
 
 	if (_session->unnamed()) {
 		rename_session (true);
+		if (_session->unnamed ()) {
+			return;
+		}
 	}
 
 	XMLNode* node = new XMLNode (X_("UI"));
@@ -2248,7 +2254,10 @@ ARDOUR_UI::save_state (const string & name, bool switch_to_it)
 		_session->add_extra_xml (export_video_dialog->get_state());
 	}
 
-	save_state_canfail (name, switch_to_it);
+	if (save_state_canfail (name, switch_to_it)) {
+		ArdourMessageDialog msg (_main_window, _("Could not save the session."));
+		msg.run ();
+	}
 }
 
 int
