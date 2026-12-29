@@ -46,16 +46,28 @@ MidiPatchManager* MidiPatchManager::_manager = 0;
 MidiPatchManager::MidiPatchManager ()
 	: no_patch_changed_messages (false)
 	, stop_thread (false)
+	, _midnam_load_thread (nullptr)
 {
 	add_search_path (midi_patch_search_path ());
 }
 
 MidiPatchManager::~MidiPatchManager ()
 {
-	_manager = 0;
+	stop_loading ();
+	_manager = nullptr;
+}
+
+void
+MidiPatchManager::stop_loading ()
+{
+	if (!_midnam_load_thread) {
+		return;
+	}
 
 	stop_thread = true;
 	_midnam_load_thread->join ();
+	delete _midnam_load_thread;
+	_midnam_load_thread = nullptr;
 }
 
 void
@@ -278,13 +290,15 @@ MidiPatchManager::load_midnams ()
 
 	{
 		PBD::Unwinder<bool> npc (no_patch_changed_messages, true);
-		for (Searchpath::const_iterator i = _search_path.begin(); i != _search_path.end(); ++i) {
+		for (Searchpath::const_iterator i = _search_path.begin(); !stop_thread && i != _search_path.end(); ++i) {
 			PBD::Mutex::Lock lm (_lock);
 			add_midnam_files_from_directory (*i);
 		}
 	}
 
-	PatchesChanged (); /* EMIT SIGNAL */
+	if (!stop_thread) {
+		PatchesChanged (); /* EMIT SIGNAL */
+	}
 }
 
 void

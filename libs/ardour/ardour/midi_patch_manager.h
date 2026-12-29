@@ -23,6 +23,8 @@
 #ifndef MIDI_PATCH_MANAGER_H_
 #define MIDI_PATCH_MANAGER_H_
 
+#include <atomic>
+
 #include "midi++/midnam_patch.h"
 
 #include "pbd/event_loop.h"
@@ -149,6 +151,7 @@ public:
 	const DeviceNamesByMaker& devices_by_manufacturer() const { return _devices_by_manufacturer; }
 
 	void load_midnams_in_thread ();
+	void stop_loading ();
 	void maybe_use (PBD::ScopedConnectionList& clist,
 	                PBD::EventLoop::InvalidationRecord* ir,
 	                const std::function<void()>& slot,
@@ -171,7 +174,7 @@ private:
 
 	PBD::Mutex _lock;
 	bool no_patch_changed_messages;
-	bool stop_thread;
+	std::atomic<bool> stop_thread;
 	PBD::Thread* _midnam_load_thread;
 	void load_midnams ();
 };

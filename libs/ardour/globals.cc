@@ -839,6 +839,9 @@ ARDOUR::cleanup ()
 		return;
 	}
 
+	/* Let the MIDI parser finish its current file before tearing down event loops. */
+	MIDI::Name::MidiPatchManager::instance ().stop_loading ();
+
 	delete TriggerBox::worker;
 
 	Analyser::terminate ();
@@ -865,6 +868,7 @@ ARDOUR::cleanup ()
 	vstfx_exit ();
 #endif
 	delete &PluginManager::instance ();
+	delete &MIDI::Name::MidiPatchManager::instance ();
 	delete Config;
 	PBD::cleanup ();
 
