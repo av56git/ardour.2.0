@@ -3,6 +3,8 @@
   <UI>
     <Option name="color-file" value="@COLOR_THEME@"/>
     <Option name="flat-buttons" value="1"/>
+    <Option name="use-route-color-widely" value="1"/>
+    <Option name="stripable-color-palette" value="#8093AB:#60A7DD:#53B8A7:#B099DC:#E4AB68:#D98095:#82BC80:#7C92DD:#D78C68:#65B8CE:#AD85AD:#4888BB:#3A958B:#8B79BF:#BC8848:#B9617A:#629E64:#596EB8:#B36A4F:#418CA1"/>
     <Option name="timeline-item-gradient-depth" value="0.12"/>
   </UI>
   <Canvas>

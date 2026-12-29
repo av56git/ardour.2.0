@@ -2895,8 +2895,6 @@ Editor::setup_toolbar ()
 	toolbar_hbox.pack_start (*mode_box, false, false);
 	toolbar_hbox.pack_start (*(manage (new ArdourVSpacer ())), false, false, 3);
 	toolbar_hbox.pack_start (snap_box, false, false);
-	toolbar_hbox.pack_start (*(manage (new ArdourVSpacer ())), false, false, 3);
-	toolbar_hbox.pack_start (*nudge_box, false, false);
 	toolbar_hbox.pack_start (_grid_box_spacer, false, false, 3);
 	toolbar_hbox.pack_start (grid_box, false, false);
 	toolbar_hbox.pack_start (_draw_box_spacer, false, false, 3);
@@ -2906,6 +2904,9 @@ Editor::setup_toolbar ()
 	toolbar_hbox.pack_end (_track_box, false, false);
 	toolbar_hbox.pack_end (*(manage (new ArdourVSpacer ())), false, false, 3);
 	toolbar_hbox.pack_end (*follow_mode_hbox, false, false);
+	/* Keep nudge in place when grid and drawing controls appear. */
+	toolbar_hbox.pack_end (*(manage (new ArdourVSpacer ())), false, false, 3);
+	toolbar_hbox.pack_end (*nudge_box, false, false);
 
 	_draw_box_spacer.set_no_show_all ();
 	_grid_box_spacer.set_no_show_all ();
