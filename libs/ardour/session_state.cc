@@ -1392,10 +1392,10 @@ Session::save_misc_port_state () const
 	XMLTree tree;
 
 	PBD::Mutex::Lock lm (port_state_lock);
-	XMLNode* root = _misc_port_state ? _misc_port_state : new XMLNode(X_("SessionPorts"));
+	XMLNode* root = _misc_port_state ? _misc_port_state : new XMLNode (X_("SessionPorts"));
 
 	if (_click_io) {
-		root->remove_nodes ("Click");
+		root->remove_nodes_and_delete ("Click");
 		XMLNode* node = root->add_child ("Click");
 		node->add_child_nocopy (_click_io->get_state ());
 		node->add_child_nocopy (_click_gain->get_state ());
@@ -1406,20 +1406,20 @@ Session::save_misc_port_state () const
 	}
 
 	if (_ltc_output_port) {
-		root->remove_nodes ("LTC");
+		root->remove_nodes_and_delete ("LTC");
 		XMLNode* node = root->add_child ("LTC");
 		node->add_child_nocopy (_ltc_output_port->get_state ());
 	}
 
-	tree.set_root (root);
+	/* Keep the cached state up to date, but write a private tree so disk I/O
+	 * does not hold up port callbacks. XMLTree owns its root. */
+	tree.set_root (_misc_port_state ? new XMLNode (*root) : root);
+	lm.release ();
 	bool ok = tree.write (rcfile.c_str());
 
 	if (!ok) {
 		error << string_compose (_("port connections could not be saved to %1"), rcfile) << endmsg;
 	}
-
-	/* retain _misc_port_state */
-	tree.set_root (0);
 
 	return ok;
 }

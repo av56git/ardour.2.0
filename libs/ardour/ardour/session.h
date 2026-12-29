@@ -722,6 +722,7 @@ public:
 	void add_instant_xml (XMLNode&, bool write_to_config = true);
 	XMLNode* instant_xml (const std::string& str);
 
+	std::unique_ptr<XMLNode> copy_misc_port_state () const;
 	XMLNode* misc_port_state () { return _misc_port_state; };
 	PBD::Mutex& misc_port_state_lock () const { return port_state_lock; }
 
