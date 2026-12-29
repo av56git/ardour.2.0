@@ -24,6 +24,7 @@
 
 #include <list>
 #include <map>
+#include <mutex>
 #include <string>
 
 #include "pbd/rwlock.h"
@@ -145,6 +146,9 @@ private:
 	ControlProtocolManager ();
 	static ControlProtocolManager* _instance;
 
+	/* Serialize device lifetime and requested status. Probes call activate/deactivate
+	 * and state restoration calls drop_protocols. Acquire before _protocols_lock. */
+	mutable std::recursive_mutex    _lifecycle_lock;
 	mutable PBD::RWLock             _protocols_lock;
 	std::list<ControlProtocolInfo*> _control_protocol_info;
 	std::vector<uint32_t>           _supported_surface_callbacks;

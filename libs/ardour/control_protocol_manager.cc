@@ -366,7 +366,7 @@ ControlProtocolInfo::remove_all_instances (std::vector<uint32_t>& supported_surf
 	std::vector<CPDeviceIdentifier> cpdis;
 
 	{
-		PBD::RWLock::ReaderLock lm (instance_lock);
+		PBD::RWLock::WriterLock lm (instance_lock);
 
 		for (auto & inst : instances) {
 			std::vector<SurfaceCallbackType> stcs = inst->supported_surface_callbacks ();
@@ -555,6 +555,7 @@ ControlProtocolManager::devices() const
 int
 ControlProtocolManager::activate (bool detected, CPDeviceIdentifier const & cpdi)
 {
+	std::lock_guard<std::recursive_mutex> guard (_lifecycle_lock);
 	assert (_session);
 
 	ControlProtocolInfo* cpi = cpi_by_name (cpdi.protocol_name);
@@ -580,13 +581,15 @@ ControlProtocolManager::activate (bool detected, CPDeviceIdentifier const & cpdi
 		ignored.assign (CreateSession + 1, 0);
 		cpi->remove_instance (cpdi, ignored, also_ignored);
 
-	} else if (!was_active) {
-
+	} else {
 		if (!detected) {
 			/* this was a user request, update our CPDeviceIdentifier record */
 			set_requested_status (cpdi, RequestedOn);
 		}
 
+		if (was_active) {
+			return 0;
+		}
 
 		if (cp->surface_callback) {
 			std::vector<SurfaceCallbackType> stcs = cp->supported_surface_callbacks ();
@@ -607,6 +610,7 @@ ControlProtocolManager::activate (bool detected, CPDeviceIdentifier const & cpdi
 int
 ControlProtocolManager::deactivate (bool detected, CPDeviceIdentifier const & cpdi)
 {
+	std::lock_guard<std::recursive_mutex> guard (_lifecycle_lock);
 	ControlProtocolInfo* cpi = cpi_by_name (cpdi.protocol_name);
 
 	if (!detected) {
@@ -645,6 +649,7 @@ ControlProtocolManager::session_going_away ()
 void
 ControlProtocolManager::drop_protocols ()
 {
+	std::lock_guard<std::recursive_mutex> guard (_lifecycle_lock);
 	/* called explicitly by Session::destroy() so that we can clean up
 	 * before the process cycle stops and ports vanish.
 	 */
@@ -785,6 +790,7 @@ ControlProtocolManager::set_state (const XMLNode& node, int)
 int
 ControlProtocolManager::use_state ()
 {
+	std::lock_guard<std::recursive_mutex> guard (_lifecycle_lock);
 	assert (_session);
 	assert (pending_state);
 
@@ -867,6 +873,7 @@ ControlProtocolManager::use_state ()
 XMLNode&
 ControlProtocolManager::get_state () const
 {
+	std::lock_guard<std::recursive_mutex> guard (_lifecycle_lock);
 	XMLNode*                root = new XMLNode (state_node_name);
 	PBD::RWLock::ReaderLock lm (_protocols_lock);
 
@@ -952,6 +959,7 @@ ControlProtocolManager::midi_connectivity_established (bool yn)
 void
 ControlProtocolManager::probe_midi_control_protocols ()
 {
+	std::lock_guard<std::recursive_mutex> guard (_lifecycle_lock);
 	if (!Config->get_auto_enable_surfaces ()) {
 		return;
 	}
@@ -1006,6 +1014,7 @@ ControlProtocolManager::probe_midi_control_protocols ()
 void
 ControlProtocolManager::probe_usb_control_protocols (bool arrived, uint16_t vendor, uint16_t product)
 {
+	std::lock_guard<std::recursive_mutex> guard (_lifecycle_lock);
 	if (!Config->get_auto_enable_surfaces ()) {
 		return;
 	}
@@ -1021,7 +1030,9 @@ ControlProtocolManager::probe_usb_control_protocols (bool arrived, uint16_t vend
 		 */
 
 		std::vector<CPDeviceIdentifier> devices = cpi->descriptor->enumerate();
-		assert (devices.empty());
+		if (devices.empty ()) {
+			continue;
+		}
 		CPDeviceIdentifier device (devices.front());
 		ControlProtocol* cp = cpi->get_instance (device);
 

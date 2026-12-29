@@ -63,9 +63,22 @@ ControlSurfacesTest::instantiateAndTeardownTest ()
 		CPDeviceIdentifier device (devices.front());
 
 		m.user_activate (device);
-		m.user_activate (device); // should be a NO-OP, prints a warning
+
+		/* Port registration also schedules a probe on the butler thread.
+		 * A manual choice must survive probing without physical hardware. */
+		if (!strcmp (cpi->descriptor->id, "uri://ardour.org/surfaces/generic_midi:0") ||
+		    !strcmp (cpi->descriptor->id, "uri://ardour.org/surfaces/mackie:0")) {
+			ControlProtocol* instance = cpi->get_instance (device);
+			CPPUNIT_ASSERT (instance);
+			m.probe_midi_control_protocols ();
+			CPPUNIT_ASSERT (cpi->get_instance (device) == instance);
+			CPPUNIT_ASSERT (cpi->is_active (device));
+		}
+
+		m.user_activate (device); // should be a NO-OP
 
 		m.user_deactivate (device);
 		m.user_deactivate (device); // should be a NO-OP
+		CPPUNIT_ASSERT (!cpi->get_instance (device));
 	}
 }
