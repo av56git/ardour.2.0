@@ -901,8 +901,6 @@ Session::save_state_full (std::string snapshot_name, SessionSaveDisposition ssd)
 
 	if (snapshot_name.empty()) {
 		snapshot_name = _current_snapshot_name;
-	} else if (ssd == SaveSnapshotAndSwitch) {
-		set_snapshot_name (snapshot_name);
 	}
 
 	assert (!snapshot_name.empty());
@@ -952,6 +950,11 @@ Session::save_state_full (std::string snapshot_name, SessionSaveDisposition ssd)
 			}
 			return -1;
 		}
+	}
+
+	/* Only remember a new snapshot once its file is in place. */
+	if (ssd == SaveSnapshotAndSwitch) {
+		set_snapshot_name (snapshot_name);
 	}
 
 	//Mixbus auto-backup mechanism
