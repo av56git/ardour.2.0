@@ -69,6 +69,7 @@
 
 #include <glibmm.h>
 #include <glibmm/fileutils.h>
+#include <giomm/file.h>
 
 #include <boost/algorithm/string.hpp>
 
@@ -732,7 +733,9 @@ Session::remove_pending_record_log ()
 void
 Session::rename_state (string old_name, string new_name)
 {
-	if (old_name == _current_snapshot_name || old_name == _name) {
+	if (!_writable || old_name.empty () || new_name.empty () || old_name == new_name ||
+	    old_name == _current_snapshot_name || old_name == _name ||
+	    !session_name_is_legal (new_name).empty () || legalize_for_path (old_name) != old_name) {
 		/* refuse to rename the current snapshot or the "main" one */
 		return;
 	}
@@ -743,9 +746,15 @@ Session::rename_state (string old_name, string new_name)
 	const std::string old_xml_path(Glib::build_filename (_session_dir->root_path(), old_xml_filename));
 	const std::string new_xml_path(Glib::build_filename (_session_dir->root_path(), new_xml_filename));
 
-	if (::g_rename (old_xml_path.c_str(), new_xml_path.c_str()) != 0) {
-		error << string_compose(_("could not rename snapshot %1 to %2 (%3)"),
-				old_name, new_name, g_strerror(errno)) << endmsg;
+	/* A plain rename can silently replace another snapshot, including
+	 * the currently loaded one. Never request overwrite or copy/delete. */
+	try {
+		auto source = Gio::File::create_for_path (old_xml_path);
+		auto target = Gio::File::create_for_path (new_xml_path);
+		source->move (target, Gio::FILE_COPY_NO_FALLBACK_FOR_MOVE | Gio::FILE_COPY_NOFOLLOW_SYMLINKS);
+	} catch (Glib::Error const& e) {
+		error << string_compose (_("could not rename snapshot %1 to %2 (%3)"),
+		                         old_name, new_name, e.what ()) << endmsg;
 	}
 }
 

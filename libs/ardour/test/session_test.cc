@@ -150,3 +150,28 @@ SessionTest::open_session_utf8_path ()
 	}
 
 }
+
+void
+SessionTest::rename_snapshot ()
+{
+	string const dir = Glib::build_filename (new_test_output_dir (), "Original");
+	create_and_start_dummy_backend ();
+	Session* session = load_session (dir, "Original");
+	CPPUNIT_ASSERT (session);
+	CPPUNIT_ASSERT_EQUAL (0, session->save_state ("Take"));
+	CPPUNIT_ASSERT_EQUAL (0, session->save_state ("Mix"));
+	string const take = Glib::build_filename (dir, "Take.ardour");
+	string const mix = Glib::build_filename (dir, "Mix.ardour");
+	string const before = Glib::file_get_contents (mix);
+	session->rename_state ("Take", "Mix");
+	CPPUNIT_ASSERT_EQUAL (before, Glib::file_get_contents (mix));
+	CPPUNIT_ASSERT (Glib::file_test (take, Glib::FILE_TEST_IS_REGULAR));
+	session->rename_state ("Take", "Original");
+	session->rename_state ("Take", "bad/name");
+	CPPUNIT_ASSERT (Glib::file_test (take, Glib::FILE_TEST_IS_REGULAR));
+	session->rename_state ("Take", "Final");
+	CPPUNIT_ASSERT (!Glib::file_test (take, Glib::FILE_TEST_EXISTS));
+	CPPUNIT_ASSERT (Glib::file_test (Glib::build_filename (dir, "Final.ardour"), Glib::FILE_TEST_IS_REGULAR));
+	delete session;
+	stop_and_destroy_backend ();
+}

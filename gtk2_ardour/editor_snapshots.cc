@@ -38,6 +38,7 @@
 
 #include "editor_snapshots.h"
 #include "ardour_ui.h"
+#include "ardour_message.h"
 #include "utils.h"
 
 #include "pbd/i18n.h"
@@ -153,7 +154,7 @@ EditorSnapshots::popup_context_menu (int button, int32_t time, std::string snaps
 	MenuList& items (_menu.items());
 	items.clear ();
 
-	const bool modification_allowed = (_session->snap_name() != snapshot_name && _session->name() != snapshot_name && _snapshot_model->children().size () > 1);
+	const bool modification_allowed = (_session->writable () && _session->snap_name() != snapshot_name && _session->name() != snapshot_name && _snapshot_model->children().size () > 1);
 
 	add_item_with_sensitivity (items, MenuElem (_("Remove"), sigc::bind (sigc::mem_fun (*this, &EditorSnapshots::remove), snapshot_name)), modification_allowed);
 	add_item_with_sensitivity (items, MenuElem (_("Rename..."), sigc::bind (sigc::mem_fun (*this, &EditorSnapshots::rename), snapshot_name)), modification_allowed);
@@ -174,12 +175,27 @@ EditorSnapshots::rename (std::string old_name)
 	prompter.set_prompt (_("New name of snapshot"));
 	prompter.set_initial_text (old_name);
 
-	if (prompter.run() == RESPONSE_ACCEPT) {
+	while (prompter.run () == RESPONSE_ACCEPT) {
 		prompter.get_result (new_name);
-		if (new_name.length()) {
-			_session->rename_state (old_name, new_name);
-			redisplay ();
+		if (new_name.empty () || new_name == old_name) {
+			return;
 		}
+		string const illegal = Session::session_name_is_legal (new_name);
+		if (!illegal.empty ()) {
+			ArdourMessageDialog msg (prompter, string_compose (_("To ensure compatibility with various systems\n"
+			                                                       "snapshot names may not contain a '%1' character"), illegal));
+			msg.run ();
+			continue;
+		}
+		string const target = Glib::build_filename (_session->path (), new_name + statefile_suffix);
+		if (Glib::file_test (target, Glib::FILE_TEST_EXISTS)) {
+			ArdourMessageDialog msg (prompter, _("A snapshot with this name already exists. Choose another name."));
+			msg.run ();
+			continue;
+		}
+		_session->rename_state (old_name, new_name);
+		redisplay ();
+		return;
 	}
 }
 

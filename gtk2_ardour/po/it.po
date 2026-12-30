@@ -26737,3 +26737,7 @@ msgstr "Nessuna sessione recente"
 #: session_dialog.cc
 msgid "No matching sessions"
 msgstr "Nessuna sessione trovata"
+
+#: editor_snapshots.cc
+msgid "A snapshot with this name already exists. Choose another name."
+msgstr "Esiste già un’istantanea con questo nome. Scegli un altro nome."
