@@ -299,40 +299,46 @@ find_files_matching_filter (vector<string>& result,
 }
 
 bool
-copy_file(const std::string & from_path, const std::string & to_path)
+copy_file (const std::string& from_path, const std::string& to_path)
 {
-	if (!Glib::file_test (from_path, Glib::FILE_TEST_EXISTS)) return false;
-
-	PBD::ScopedFileDescriptor fd_from (g_open (from_path.c_str(), O_RDONLY, 0444));
-	PBD::ScopedFileDescriptor fd_to (g_open (to_path.c_str(), O_CREAT|O_TRUNC|O_RDWR, 0666));
-
-	char buf[4096]; // BUFSIZ  ??
-	ssize_t nread;
-
-	if ((fd_from < 0) || (fd_to < 0)) {
-		error << string_compose (_("Unable to Open files %1 to %2 for Copying(%3)"),
-				from_path, to_path, g_strerror(errno))
-		      << endmsg;
+	GStatBuf st;
+	if (g_stat (from_path.c_str (), &st) != 0 || !S_ISREG (st.st_mode)) {
 		return false;
 	}
 
-	while (nread = ::read(fd_from, buf, sizeof(buf)), nread > 0) {
-		char *out_ptr = buf;
-		do {
-			ssize_t nwritten = ::write(fd_to, out_ptr, nread);
-			if (nwritten >= 0) {
-				nread -= nwritten;
-				out_ptr += nwritten;
-			} else if (errno != EINTR) {
-				error << string_compose (_("Unable to Copy files %1 to %2(%3)"),
-						from_path, to_path, g_strerror(errno))
-					<< endmsg;
-				return false;
-			}
-		} while (nread > 0);
+	int flags = O_RDONLY;
+#ifdef _WIN32
+	flags |= O_BINARY;
+#endif
+	ScopedFileDescriptor source (g_open (from_path.c_str (), flags, 0));
+	if (source < 0) {
+		error << string_compose (_("Unable to Open files %1 to %2 for Copying(%3)"),
+		                         from_path, to_path, g_strerror (errno)) << endmsg;
+		return false;
 	}
 
-	return true;
+	/* A failed read is not EOF. Keep any existing destination (in
+	 * particular the previous session backup) until the copy is complete. */
+	bool ok = atomic_write (to_path, 0666, [&source] (FILE* output) {
+		char buffer[16384];
+		for (;;) {
+			ssize_t n = ::read (source, buffer, sizeof (buffer));
+			if (n < 0 && errno == EINTR) {
+				continue;
+			}
+			if (n <= 0) {
+				return n == 0;
+			}
+			if (fwrite (buffer, 1, n, output) != static_cast<size_t> (n)) {
+				return false;
+			}
+		}
+	});
+	if (!ok) {
+		error << string_compose (_("Unable to Copy files %1 to %2(%3)"),
+		                         from_path, to_path, g_strerror (errno)) << endmsg;
+	}
+	return ok;
 }
 
 void
@@ -639,7 +645,11 @@ atomic_write (std::string const& path, int mode, std::function<bool (FILE*)> con
 	GStatBuf st;
 	const bool replacing = g_lstat (path.c_str (), &st) == 0;
 	if (replacing) {
-		if (!S_ISREG (st.st_mode) || g_access (path.c_str (), 2) != 0) {
+		if (!S_ISREG (st.st_mode)) {
+			errno = EINVAL;
+			return false;
+		}
+		if (g_access (path.c_str (), 2) != 0) {
 			return false;
 		}
 	} else if (errno != ENOENT) {
@@ -686,7 +696,9 @@ atomic_write (std::string const& path, int mode, std::function<bool (FILE*)> con
 	if (ok && g_rename (tmp.c_str (), path.c_str ()) == 0) {
 		return true;
 	}
+	int const saved_errno = errno;
 	g_unlink (tmp.c_str ());
+	errno = saved_errno;
 	return false;
 }
 

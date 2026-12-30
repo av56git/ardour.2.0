@@ -14,6 +14,7 @@
 #include "pbd/atomic_file.h"
 
 #include <libxml/debugXML.h>
+#include <libxml/xmlsave.h>
 #include <libxml/xpath.h>
 #include <libxml/xpathInternals.h>
 
@@ -192,30 +193,36 @@ XMLTree::write() const
 	return true;
 }
 
+static int
+write_xml_chunk (void* context, const char* data, int length)
+{
+	if (length < 0 || fwrite (data, 1, length, static_cast<FILE*> (context)) != static_cast<size_t> (length)) {
+		return -1;
+	}
+	return length;
+}
+
 bool
-PBD::write_xml_config (XMLTree const& tree, std::string const& path)
+PBD::atomic_write_xml (XMLTree const& tree, std::string const& path, int mode)
 {
 	if (!tree.root () || tree.compression () != 0 || path.empty ()) {
 		return false;
 	}
 
-	xmlDocPtr doc = xmlNewDoc (xml_version);
-	if (!doc) {
-		return false;
-	}
-	writenode (doc, tree.root (), doc->children, 1);
-	xmlChar* data = nullptr;
-	int size = 0;
-	xmlDocDumpFormatMemoryEnc (doc, &data, &size, "UTF-8", 1);
-	xmlFreeDoc (doc);
-	if (!data || size <= 0) {
-		xmlFree (data);
-		return false;
-	}
-
-	std::unique_ptr<xmlChar, xmlFreeFunc> buffer (data, xmlFree);
-	return atomic_write (path, 0600, [data, size] (FILE* file) {
-		return fwrite (data, 1, size, file) == static_cast<size_t> (size);
+	return atomic_write (path, mode, [&tree] (FILE* file) {
+		std::unique_ptr<xmlDoc, decltype (&xmlFreeDoc)> doc (xmlNewDoc (xml_version), xmlFreeDoc);
+		if (!doc) {
+			return false;
+		}
+		writenode (doc.get (), tree.root (), doc->children, 1);
+		/* Stream large sessions directly to the private file. The outer
+		 * writer owns the stream and checks fclose after libxml flushes. */
+		xmlSaveCtxtPtr save = xmlSaveToIO (write_xml_chunk, nullptr, file, "UTF-8", XML_SAVE_FORMAT);
+		if (!save) {
+			return false;
+		}
+		bool const ok = xmlSaveDoc (save, doc.get ()) >= 0;
+		return xmlSaveClose (save) >= 0 && ok;
 	});
 }
 

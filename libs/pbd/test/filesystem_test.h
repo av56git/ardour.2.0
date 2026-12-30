@@ -6,6 +6,7 @@ class FilesystemTest : public CppUnit::TestFixture
 	CPPUNIT_TEST_SUITE (FilesystemTest);
 	CPPUNIT_TEST (testPathIsWithin);
 	CPPUNIT_TEST (testCopyFileASCIIFilename);
+	CPPUNIT_TEST (testCopyFailure);
 	CPPUNIT_TEST (testCopyFileUTF8Filename);
 	CPPUNIT_TEST (testOpenFileUTF8Filename);
 	CPPUNIT_TEST (testFindFilesMatchingPattern);
@@ -20,6 +21,7 @@ class FilesystemTest : public CppUnit::TestFixture
 public:
 	void testPathIsWithin ();
 	void testCopyFileASCIIFilename ();
+	void testCopyFailure ();
 	void testCopyFileUTF8Filename ();
 	void testOpenFileUTF8Filename ();
 	void testFindFilesMatchingPattern ();

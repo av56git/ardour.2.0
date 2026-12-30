@@ -478,3 +478,22 @@ FilesystemTest::testStatFile ()
 	CPPUNIT_ASSERT (gsb1.st_atime == gsb2.st_atime);
 	CPPUNIT_ASSERT (gsb1.st_mtime == gsb2.st_mtime);
 }
+
+void
+FilesystemTest::testCopyFailure ()
+{
+	string const dir = test_output_directory ("CopyFailure");
+	string const backup = Glib::build_filename (dir, "session.ardour.bak");
+	string const source = Glib::build_filename (dir, "session.ardour");
+	string const original = "previous backup";
+	Glib::file_set_contents (backup, original);
+	CPPUNIT_ASSERT (!PBD::copy_file (dir, backup));
+	CPPUNIT_ASSERT (!PBD::copy_file (source, backup));
+	CPPUNIT_ASSERT_EQUAL (original, Glib::file_get_contents (backup));
+
+	string data (32769, 'x');
+	data[16384] = '\0';
+	Glib::file_set_contents (source, data);
+	CPPUNIT_ASSERT (PBD::copy_file (source, backup));
+	CPPUNIT_ASSERT_EQUAL (data, Glib::file_get_contents (backup));
+}

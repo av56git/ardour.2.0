@@ -313,7 +313,7 @@ XMLTest::testAtomicSettings ()
 	const string path = Glib::build_filename (dir, "instant.xml");
 	XMLTree original;
 	original.set_root (new XMLNode ("Original"));
-	CPPUNIT_ASSERT (write_xml_config (original, path));
+	CPPUNIT_ASSERT (atomic_write_xml (original, path));
 	const string before = Glib::file_get_contents (path);
 
 	bool called = false;
@@ -323,12 +323,12 @@ XMLTest::testAtomicSettings ()
 	}));
 	CPPUNIT_ASSERT (called);
 	CPPUNIT_ASSERT_EQUAL (before, Glib::file_get_contents (path));
-	CPPUNIT_ASSERT (!write_xml_config (original, dir));
+	CPPUNIT_ASSERT (!atomic_write_xml (original, dir));
 
 	XMLTree updated;
 	updated.set_root (new XMLNode ("Updated"));
 	updated.root ()->set_property ("name", std::string ("Caffè & tè"));
-	CPPUNIT_ASSERT (write_xml_config (updated, path));
+	CPPUNIT_ASSERT (atomic_write_xml (updated, path));
 	XMLTree check;
 	CPPUNIT_ASSERT (check.read (path));
 	string value;

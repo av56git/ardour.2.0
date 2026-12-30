@@ -149,7 +149,7 @@ Stateful::add_instant_xml (XMLNode& node, const std::string& directory_path)
 	auto* copy = new XMLNode (*_instant_xml);
 	tree.set_root (copy);
 
-	if (!PBD::write_xml_config (tree, instant_xml_path)) {
+	if (!PBD::atomic_write_xml (tree, instant_xml_path)) {
 		error << string_compose(_("Error: could not write %1"), instant_xml_path) << endmsg;
 	}
 }

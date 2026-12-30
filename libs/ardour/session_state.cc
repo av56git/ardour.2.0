@@ -931,32 +931,10 @@ Session::save_state_full (std::string snapshot_name, SessionSaveDisposition ssd)
 		xml_path = Glib::build_filename (xml_path, legalize_for_path (snapshot_name + pending_suffix));
 	}
 
-	std::string tmp_path(_session_dir->root_path());
-	tmp_path = Glib::build_filename (tmp_path, legalize_for_path (snapshot_name + temp_suffix));
-
-	DEBUG_TRACE (DEBUG::SaveState, string_compose ("writing state to '%1'\n", tmp_path));
-
-	if (!tree.write (tmp_path)) {
-		error << string_compose (_("state could not be saved to %1"), tmp_path) << endmsg;
-		if (g_remove (tmp_path.c_str()) != 0) {
-			error << string_compose(_("Could not remove temporary session file at path \"%1\" (%2)"),
-					tmp_path, g_strerror (errno)) << endmsg;
-		}
+	DEBUG_TRACE (DEBUG::SaveState, string_compose ("writing state to '%1'\n", xml_path));
+	if (!PBD::atomic_write_xml (tree, xml_path, 0666)) {
+		error << string_compose (_("state could not be saved to %1"), xml_path) << endmsg;
 		return -1;
-
-	} else {
-
-		DEBUG_TRACE (DEBUG::SaveState, string_compose ("renaming state to '%1'\n", xml_path));
-
-		if (::g_rename (tmp_path.c_str(), xml_path.c_str()) != 0) {
-			error << string_compose (_("could not rename temporary session file %1 to %2 (%3)"),
-					tmp_path, xml_path, g_strerror(errno)) << endmsg;
-			if (g_remove (tmp_path.c_str()) != 0) {
-				error << string_compose(_("Could not remove temporary session file at path \"%1\" (%2)"),
-						tmp_path, g_strerror (errno)) << endmsg;
-			}
-			return -1;
-		}
 	}
 
 	/* Only remember a new snapshot once its file is in place. */
@@ -1422,7 +1400,7 @@ Session::save_misc_port_state () const
 	 * does not hold up port callbacks. XMLTree owns its root. */
 	tree.set_root (_misc_port_state ? new XMLNode (*root) : root);
 	lm.release ();
-	bool ok = PBD::write_xml_config (tree, rcfile);
+	bool ok = PBD::atomic_write_xml (tree, rcfile);
 
 	if (!ok) {
 		error << string_compose (_("port connections could not be saved to %1"), rcfile) << endmsg;

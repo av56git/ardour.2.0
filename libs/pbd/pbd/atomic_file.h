@@ -13,6 +13,6 @@ namespace PBD {
  * the writer returns true and the stream closes without errors. */
 LIBPBD_API bool atomic_write (std::string const& path, int mode, std::function<bool (FILE*)> const& writer);
 
-/** Replace a small, uncompressed UTF-8 settings file only after a complete write. */
-LIBPBD_API bool write_xml_config (XMLTree const&, std::string const& path);
+/** Write uncompressed UTF-8 XML without exposing an incomplete document. */
+LIBPBD_API bool atomic_write_xml (XMLTree const&, std::string const& path, int mode = 0600);
 }

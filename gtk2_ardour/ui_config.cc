@@ -435,7 +435,7 @@ UIConfiguration::store_color_theme ()
 
 	tree.set_root (root);
 
-	if (!PBD::write_xml_config (tree, colorfile)) {
+	if (!PBD::atomic_write_xml (tree, colorfile)) {
 		error << string_compose (_("Color file %1 not saved"), colorfile) << endmsg;
 		return -1;
 	}
@@ -506,7 +506,7 @@ UIConfiguration::save_state()
 		XMLTree tree;
 		tree.set_root (&get_state());
 
-		if (!PBD::write_xml_config (tree, rcfile)) {
+		if (!PBD::atomic_write_xml (tree, rcfile)) {
 			error << string_compose (_("Config file %1 not saved"), rcfile) << endmsg;
 			return -1;
 		}
