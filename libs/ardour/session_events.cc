@@ -248,6 +248,7 @@ SessionEventManager::merge_event (SessionEvent* ev)
 			if ((*i)->type == ev->type && (*i)->action_sample == ev->action_sample) {
 			  error << string_compose(_("Session: cannot have two events of type %1 at the same sample (%2)."),
 						  enum_2_string (ev->type), ev->action_sample) << endmsg;
+				delete ev;
 				return;
 			}
 		}
@@ -267,7 +268,8 @@ SessionEventManager::_replace_event (SessionEvent* ev)
 	Events::iterator i;
 
 	/* use only for events that can only exist once in the respective queue */
-	Events& e (ev->action_sample == SessionEvent::Immediate ? immediate_events : events);
+	const bool immediate = ev->action_sample == SessionEvent::Immediate;
+	Events& e (immediate ? immediate_events : events);
 
 	for (i = e.begin(); i != e.end(); ++i) {
 		if ((*i)->type == ev->type && ev->type == SessionEvent::Overwrite && (*i)->track.lock() == ev->track.lock()) {
@@ -293,7 +295,7 @@ SessionEventManager::_replace_event (SessionEvent* ev)
 		e.insert (e.begin(), ev);
 	}
 
-	if (ev->action_sample == SessionEvent::Immediate) {
+	if (immediate) {
 		/* no need to sort immediate events */
 		return ret;
 	}

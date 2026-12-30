@@ -854,6 +854,7 @@ void
 Session::queue_event (SessionEvent* ev)
 {
 	if (deletion_in_progress ()) {
+		delete ev;
 		return;
 	} else if (loading ()) {
 		merge_event (ev);
@@ -909,8 +910,16 @@ Session::process_event (SessionEvent* ev)
 
 		if (ev->type != SessionEvent::Locate && ev->type != SessionEvent::AutoLoop) {
 			DEBUG_TRACE (DEBUG::SessionEvents, string_compose ("Postponing and moving event to immediate queue: %1 @ %2\n", enum_2_string (ev->type), _transport_sample));
-			immediate_events.insert (immediate_events.end(), ev);
-			_remove_event (ev);
+			/* Transfer ownership without deleting the scheduled event. */
+			Events::iterator i = std::find (events.begin (), events.end (), ev);
+			if (i != events.end ()) {
+				if (i == next_event) {
+					++next_event;
+				}
+				immediate_events.splice (immediate_events.end (), events, i);
+			} else {
+				immediate_events.push_back (ev);
+			}
 			return;
 		}
 	}

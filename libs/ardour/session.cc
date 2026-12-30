@@ -773,6 +773,22 @@ Session::destroy ()
 	delete _butler;
 	_butler = 0;
 
+	/* The engine and butler no longer process this session. Return unhandled
+	 * events to their originating pools without running their callbacks. */
+	SessionEvent* ev;
+	while (pending_events.read (&ev, 1) == 1) {
+		delete ev;
+	}
+	for (auto* event : immediate_events) {
+		delete event;
+	}
+	immediate_events.clear ();
+	for (auto* event : events) {
+		delete event;
+	}
+	events.clear ();
+	next_event = events.end ();
+
 	_io_tasklist.reset ();
 
 	if (click_data != default_click) {
