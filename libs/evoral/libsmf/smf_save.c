@@ -434,7 +434,8 @@ write_track(smf_track_t *track)
 static int
 write_file(smf_t *smf, FILE* stream)
 {
-	if (fwrite(smf->file_buffer, 1, smf->file_buffer_length, stream) != smf->file_buffer_length) {
+	if (fwrite(smf->file_buffer, 1, smf->file_buffer_length, stream) != smf->file_buffer_length ||
+	    fflush(stream) != 0 || ferror(stream)) {
 		g_warning("fwrite(3) failed: %s", strerror(errno));
 
 		return (-2);
@@ -634,11 +635,10 @@ check_smf_saved_correctly(const smf_t *smf, FILE* file)
 	int ret;
 
 	saved = smf_load (file);
-	if (!saved) {
-		ret = -1;
-	} else {
-		ret = check_smf_is_identical(smf, saved);
-	}
+	if (!saved)
+		return (-1);
+
+	ret = check_smf_is_identical(smf, saved);
 
 	smf_delete(saved);
 	return (ret);

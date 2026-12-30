@@ -26,7 +26,15 @@
 #include <iostream>
 #include <stdint.h>
 
-#include <glib/gstdio.h>
+#include <cerrno>
+#include <fcntl.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+#include <glibmm/miscutils.h>
+#include "pbd/gstdio_compat.h"
 #include <glibmm/convert.h>
 
 #include "pbd/whitespace.h"
@@ -221,6 +229,59 @@ SMF::open(const std::string& path, int track, bool scan)
 }
 
 
+/* Keep the last complete MIDI file until the new contents have been
+ * flushed and closed. Use the same directory for the final rename. */
+static bool
+save_smf (smf_t* smf, const string& path)
+{
+	GStatBuf st;
+	const bool replacing = g_lstat (path.c_str (), &st) == 0;
+	if (replacing) {
+		if (!S_ISREG (st.st_mode) || g_access (path.c_str (), 2) != 0) {
+			return false;
+		}
+	} else if (errno != ENOENT) {
+		return false;
+	}
+
+	string tmp = Glib::build_filename (Glib::path_get_dirname (path), ".ardour-midi-XXXXXX");
+	int flags = O_RDWR;
+#ifdef _WIN32
+	flags |= O_BINARY;
+#endif
+	int fd = g_mkstemp_full (&tmp[0], flags, replacing ? 0600 : 0666);
+	if (fd < 0) {
+		return false;
+	}
+
+#ifdef _WIN32
+	FILE* file = _fdopen (fd, "w+b");
+#else
+	FILE* file = fdopen (fd, "w+b");
+#endif
+	bool ok = false;
+	if (file) {
+		ok = smf_save (smf, file) == 0 && !ferror (file);
+		if (fclose (file) != 0) {
+			ok = false;
+		}
+	} else {
+#ifdef _WIN32
+		_close (fd);
+#else
+		close (fd);
+#endif
+	}
+	if (ok && replacing) {
+		ok = g_chmod (tmp.c_str (), st.st_mode & 0777) == 0;
+	}
+	if (ok && g_rename (tmp.c_str (), path.c_str ()) == 0) {
+		return true;
+	}
+	g_unlink (tmp.c_str ());
+	return false;
+}
+
 /** Attempt to create a new SMF file for reading and/or writing.
  *
  * \return  0 on success
@@ -261,19 +322,8 @@ SMF::create(const std::string& path, int track, uint16_t ppqn)
 
 	_smf_track->next_event_number = 0;
 
-	{
-		/* put a stub file on disk */
-
-		FILE* f = g_fopen (path.c_str(), "w+b");
-		if (f == 0) {
-			return -1;
-		}
-
-		if (smf_save (_smf, f)) {
-			fclose (f);
-			return -1;
-		}
-		fclose (f);
+	if (!save_smf (_smf, path)) {
+		return -1;
 	}
 
 	_empty = true;
@@ -619,11 +669,6 @@ SMF::end_write (string const & path)
 		return;
 	}
 
-	FILE* f = g_fopen (path.c_str(), "w+b");
-	if (f == 0) {
-		throw FileError (path);
-	}
-
 	Temporal::Beats b = duration();
 
 	if (b != std::numeric_limits<Temporal::Beats>::max()) {
@@ -636,14 +681,9 @@ SMF::end_write (string const & path)
 		}
 	}
 
-	std::cerr << "SMF::end write with for export = " << _for_export << std::endl;
-
-	if (smf_save(_smf, f) != 0) {
-		fclose(f);
+	if (!save_smf (_smf, path)) {
 		throw FileError (path);
 	}
-
-	fclose(f);
 }
 
 Temporal::Beats

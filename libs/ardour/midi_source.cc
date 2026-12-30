@@ -35,6 +35,7 @@
 #include <glibmm/miscutils.h>
 
 #include "pbd/xml++.h"
+#include "pbd/unwind.h"
 #include "pbd/pthread_utils.h"
 #include "pbd/basename.h"
 #include "pbd/timing.h"
@@ -465,6 +466,7 @@ void
 MidiSource::session_saved()
 {
 	WriterLock lm (_lock);
+	PBD::Unwinder<bool> saving (_saving_session, true);
 
 	/* this writes a copy of the data to disk.
 	   XXX do we need to do this every time?
@@ -477,13 +479,8 @@ MidiSource::session_saved()
 		/* Temporarily drop our reference to the model so that as the model
 		   pushes its current state to us, we don't try to update it. */
 		std::shared_ptr<MidiModel> mm = _model;
-		_model.reset ();
-
-		/* Flush model contents to disk. */
+		PBD::Unwinder<std::shared_ptr<MidiModel>> restore (_model, nullptr);
 		mm->sync_to_source (lm);
-
-		/* Reacquire model. */
-		_model = mm;
 
 	} else {
 		flush_midi(lm);

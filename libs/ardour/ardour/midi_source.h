@@ -232,6 +232,7 @@ class LIBARDOUR_API MidiSource : virtual public Source
 
 	std::shared_ptr<MidiModel> _model;
 	bool                         _writing;
+	bool                         _saving_session = false; // protected by the source writer lock
 
 	/** The total duration of the current capture. */
 	samplecnt_t _capture_length;

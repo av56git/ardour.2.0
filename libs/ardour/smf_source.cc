@@ -32,6 +32,7 @@
 #include "pbd/stl_delete.h"
 #include "pbd/strsplit.h"
 #include "pbd/timing.h"
+#include "pbd/unwind.h"
 
 #include "pbd/gstdio_compat.h"
 #include <glibmm/miscutils.h>
@@ -636,6 +637,9 @@ void
 SMFSource::mark_streaming_midi_write_started (const WriterLock& lock, NoteMode mode)
 {
 	if (!_open && open_for_write()) {
+		if (_saving_session) {
+			throw Evoral::SMF::FileError (_path);
+		}
 		error << string_compose (_("cannot open MIDI file %1 for write"), _path) << endmsg;
 		/* XXX should probably throw or return something */
 		return;
@@ -667,19 +671,31 @@ SMFSource::mark_midi_streaming_write_completed (const WriterLock& lm, Evoral::Se
 	MidiSource::mark_midi_streaming_write_completed (lm, stuck_notes_option, duration);
 
 	if (!writable()) {
+		if (_saving_session) {
+			throw Evoral::SMF::FileError (_path);
+		}
 		warning << string_compose ("attempt to write to unwritable SMF file %1", _path) << endmsg;
 		return;
-	}
-
-	if (_model) {
-		_model->set_edited (false);
 	}
 
 	try {
 		update_length (timepos_t (duration.beats()));
 		Evoral::SMF::end_write (_path);
-	} catch (std::exception & e) {
+	} catch (Evoral::SMF::FileError const&) {
+		/* A session save must fail. Recording completion cannot throw
+		 * through the disk writer. Keep its model dirty for a retry. */
+		if (_saving_session) {
+			throw;
+		}
+		if (_model) {
+			_model->set_edited (true);
+		}
 		error << string_compose (_("Exception while writing %1, file may be corrupt/unusable"), _path) << endmsg;
+		return;
+	}
+
+	if (_model) {
+		_model->set_edited (false);
 	}
 
 	/* data in the file now, not removable */
@@ -930,9 +946,10 @@ SMFSource::ensure_disk_file (const WriterLock& lock)
 		   for an explanation of what we are doing here.
 		*/
 		std::shared_ptr<MidiModel> mm = _model;
-		_model.reset ();
-		mm->sync_to_source (lock);
-		_model = mm;
+		{
+			PBD::Unwinder<std::shared_ptr<MidiModel>> restore (_model, nullptr);
+			mm->sync_to_source (lock);
+		}
 		invalidate(lock);
 	} else {
 		/* No model; if it's not already open, it's an empty source, so create

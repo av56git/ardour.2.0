@@ -871,6 +871,7 @@ Session::save_state_full (std::string snapshot_name, SessionSaveDisposition ssd)
 			i->second->session_saved();
 		} catch (Evoral::SMF::FileError& e) {
 			error << string_compose ("Could not write to MIDI file %1; MIDI data not saved.", e.file_name ()) << endmsg;
+			return -1;
 		}
 	}
 
@@ -896,7 +897,12 @@ Session::save_state_full (std::string snapshot_name, SessionSaveDisposition ssd)
 
 		tree.set_root (&state (ssd, NormalSave));
 	} else {
-		tree.set_root (&state (ssd, fork_state));
+		try {
+			tree.set_root (&state (ssd, fork_state));
+		} catch (Evoral::SMF::FileError const& e) {
+			error << string_compose (_("Session-Save: Failed to copy MIDI Source '%1' for snapshot"), e.file_name ()) << endmsg;
+			return -1;
+		}
 	}
 
 	if (snapshot_name.empty()) {
@@ -1858,7 +1864,7 @@ Session::state (SessionSaveDisposition ssd, snapshot_t snapshot_type) const
 	bool save_template    = ssd == SaveAsSession || ssd == SaveTemplate;
 
 	LocaleGuard lg;
-	XMLNode* node = new XMLNode (X_("Session"));
+	std::unique_ptr<XMLNode> node (new XMLNode (X_("Session")));
 	XMLNode* child;
 
 	PBD::Unwinder<bool> uw (Automatable::skip_saving_automation, save_template);
@@ -2218,7 +2224,7 @@ Session::state (SessionSaveDisposition ssd, snapshot_t snapshot_type) const
 		}
 	}
 
-	_playlists->add_state (node, save_template, !only_used_assets);
+	_playlists->add_state (node.get (), save_template, !only_used_assets);
 
 	child = node->add_child ("RouteGroups");
 	for (auto const & rg : _route_groups) {
@@ -2290,7 +2296,7 @@ Session::state (SessionSaveDisposition ssd, snapshot_t snapshot_type) const
 		node->add_child_nocopy (*iop_node);
 	}
 
-	return *node;
+	return *node.release ();
 }
 
 bool
@@ -2325,7 +2331,12 @@ Session::maybe_copy_midifile (snapshot_t snapshot_type, std::shared_ptr<Source> 
 	 */
 
 	/* use SMF-API to clone data (use the midi_model, not data on disk) */
-	std::shared_ptr<SMFSource> newsrc (new SMFSource (*this, path, ms->flags()));
+	std::shared_ptr<SMFSource> newsrc;
+	try {
+		newsrc.reset (new SMFSource (*this, path, ms->flags()));
+	} catch (failed_constructor const&) {
+		throw Evoral::SMF::FileError (path);
+	}
 	{
 		Source::WriterLock lm (ms->mutex());
 
@@ -2336,7 +2347,7 @@ Session::maybe_copy_midifile (snapshot_t snapshot_type, std::shared_ptr<Source> 
 	Source::ReaderLock lm (ms->mutex());
 	/* write_to() calls newsrc->flush_midi () to write the file to disk */
 	if (ms->write_to (lm, newsrc, Temporal::Beats(), std::numeric_limits<Temporal::Beats>::max())) {
-		error << string_compose (_("Session-Save: Failed to copy MIDI Source '%1' for snapshot"), ancestor_name) << endmsg;
+		throw Evoral::SMF::FileError (path);
 	} else {
 		newsrc->session_saved (); /*< this sohuld be a no-op */
 
