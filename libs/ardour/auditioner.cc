@@ -200,14 +200,6 @@ Auditioner::connect ()
 
 	_output->disconnect ();
 
-	if (node) {
-		_output->set_port_state (*node, CURRENT_SESSION_FILE_VERSION);
-	}
-
-	if (_output->connected ()) {
-		goto already_connected;
-	}
-
 	_session.engine().get_physical_outputs (DataType::AUDIO, outputs);
 
 	if (_session.monitor_out() && _session.monitor_out()->input()->audio (0)) {
@@ -228,35 +220,40 @@ Auditioner::connect ()
 
 	if (_output->n_ports().n_audio() == 0) {
 
-		/* create (and connect) new ports */
+		/* Create the ports before restoring their saved connections by name. */
 		_main_outs->defer_pan_reset ();
-
-		if (left.length()) {
-			_output->add_port (left, DataType::AUDIO);
+		if (!left.empty () || node) {
+			_output->add_port ("", DataType::AUDIO);
 		}
-
-		if (right.length()) {
-			_output->add_port (right, DataType::AUDIO);
+		if (!right.empty () || node) {
+			_output->add_port ("", DataType::AUDIO);
 		}
-
 		_main_outs->allow_pan_reset ();
 		_main_outs->reset_panner ();
+	}
 
-	} else {
-
-		/* reconnect existing ports */
-
-		std::shared_ptr<Port> oleft (_output->nth (0));
-		std::shared_ptr<Port> oright (_output->nth (1));
-		if (oleft) {
-			oleft->connect (left);
-		}
-		if (oright) {
-			oright->connect (right);
+	if (node) {
+		XMLNode const* io = node->child ("IO");
+		_output->set_port_state (io ? *io : *node, CURRENT_SESSION_FILE_VERSION);
+		/* InitialConnecting defers IO reconnection. Try the saved routing
+		 * now so that defaults are only used when no route works. */
+		if (_session.inital_connect_or_deletion_in_progress ()) {
+			for (auto const& port : *_output->ports ()) {
+				port->reconnect ();
+			}
 		}
 	}
 
-already_connected:
+	if (!_output->connected ()) {
+		std::shared_ptr<Port> oleft (_output->nth (0));
+		std::shared_ptr<Port> oright (_output->nth (1));
+		if (oleft && !left.empty ()) {
+			oleft->connect (left);
+		}
+		if (oright && !right.empty ()) {
+			oright->connect (right);
+		}
+	}
 
 	if (_session.monitor_out () && _output->connected_to (_session.monitor_out ()->input())) {
 		via_monitor = true;

@@ -753,7 +753,7 @@ Port::reconnect ()
 		c_int.insert (c_int.end(), _int_connections.begin(), _int_connections.end());
 	}
 
-	/* Must hold the lock while calling port_engine.connect. It could lead to deadlock:
+	/* Release the lock before calling port_engine.connect to avoid deadlock:
 	 *
 	 * XXBackend::main_process_thread -> PortManager::connect_callback
 	 * -> Port::port_connected_or_disconnected -> Port::insert_connection -> take WriterLock
@@ -782,8 +782,11 @@ Port::reconnect ()
 		}
 	}
 
-	lm.acquire ();
+	if (f_int.empty () && f_ext.empty ()) {
+		return count == 0 ? -1 : 0;
+	}
 
+	PBD::RWLock::WriterLock writer (_connections_lock);
 	for (auto const& c : f_int) {
 		_int_connections.erase (c);
 	}
@@ -874,26 +877,29 @@ Port::set_state (const XMLNode& node, int)
 
 	const XMLNodeList& children (node.children());
 
-	_int_connections.clear ();
-	_ext_connections.clear ();
+	ConnectionSet internal;
+	std::map<std::string, ConnectionSet> external;
 
 	for (XMLNodeList::const_iterator c = children.begin(); c != children.end(); ++c) {
 
 		if ((*c)->name() == X_("Connection") && (*c)->get_property (X_("other"), str)) {
-			_int_connections.insert (AudioEngine::instance()->make_port_name_non_relative (str));
+			internal.insert (AudioEngine::instance()->make_port_name_non_relative (str));
 			continue;
 		}
 
 		std::string hw;
 		if ((*c)->name() == X_("ExtConnection") && (*c)->get_property (X_("for"), hw)) {
 			if ((*c)->get_property (X_("other"), str)) {
-			_ext_connections[hw].insert (str);
+				external[hw].insert (str);
 			} else {
-			_ext_connections[hw]; // create
+				external[hw]; // create
 			}
 		}
 	}
 
+	PBD::RWLock::WriterLock writer (_connections_lock);
+	_int_connections.swap (internal);
+	_ext_connections.swap (external);
 	return 0;
 }
 
