@@ -26721,3 +26721,19 @@ msgstr "File video di input"
 
 #~ msgid "Advanced Session Options"
 #~ msgstr "Opzioni avanzate della sessione"
+
+#: session_dialog.cc
+msgid "_Search"
+msgstr "_Cerca"
+
+#: session_dialog.cc
+msgid "Search recent sessions and snapshots"
+msgstr "Cerca tra le sessioni recenti e le istantanee"
+
+#: session_dialog.cc
+msgid "No recent sessions"
+msgstr "Nessuna sessione recente"
+
+#: session_dialog.cc
+msgid "No matching sessions"
+msgstr "Nessuna sessione trovata"

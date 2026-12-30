@@ -35,6 +35,8 @@
 #include <ytkmm/textview.h>
 #include <ytkmm/treeview.h>
 #include <ytkmm/treestore.h>
+#include <ytkmm/treemodelfilter.h>
+#include <ytkmm/treemodelsort.h>
 #include <ytkmm/checkbutton.h>
 #include <ytkmm/table.h>
 #include <ytkmm/frame.h>
@@ -171,9 +173,16 @@ private:
 	Gtk::TreeView                recent_session_display;
 	Glib::RefPtr<Gtk::TreeStore> recent_session_model;
 	Gtk::ScrolledWindow          recent_scroller;
-	Gtk::Label                   recent_label;
+	Glib::RefPtr<Gtk::TreeModelFilter> recent_filter;
+	Glib::RefPtr<Gtk::TreeModelSort> recent_sorted;
+	Gtk::Entry recent_search;
+	Gtk::Label recent_label;
+	Glib::ustring recent_query;
+	bool recent_matches (Gtk::TreeModel::const_iterator const&) const;
+	bool recent_visible (Gtk::TreeModel::const_iterator const&) const;
+	void filter_recent_sessions ();
 	Gtk::FileChooserWidget       existing_session_chooser;
-	int redisplay_recent_sessions ();
+	void redisplay_recent_sessions ();
 	void recent_session_row_selected ();
 	void recent_session_sort_changed ();
 	void recent_row_activated (const Gtk::TreePath& path, Gtk::TreeViewColumn* col);
