@@ -164,10 +164,9 @@ Port::port_connected_or_disconnected (std::weak_ptr<Port> w0, std::string n1, st
 {
 	std::shared_ptr<Port> p0 = w0.lock ();
 	std::shared_ptr<Port> p1 = w1.lock ();
-	/* a cheaper, less hacky way to do boost::shared_from_this() ...  */
-	std::shared_ptr<Port> pself = AudioEngine::instance()->get_port_by_name (name());
-
-	if (p0 == pself) {
+	/* External endpoints have no Port object. Match by identity even
+	 * while a port is being registered, renamed or removed. */
+	if (p0.get () == this) {
 		if (con) {
 			insert_connection (n2);
 		} else {
@@ -175,7 +174,7 @@ Port::port_connected_or_disconnected (std::weak_ptr<Port> w0, std::string n1, st
 		}
 		ConnectedOrDisconnected (p0, p1, con); // emit signal
 	}
-	if (p1 == pself) {
+	if (p1.get () == this) {
 		if (con) {
 			insert_connection (n1);
 		} else {
@@ -485,6 +484,7 @@ Port::reset ()
 {
 	_last_monitor = false;
 	_externally_connected = 0;
+	_internally_connected = 0;
 }
 
 void

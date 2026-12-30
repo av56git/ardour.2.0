@@ -705,9 +705,7 @@ PortEngineSharedImpl::connect (const std::string& src, const std::string& dst)
 		return -1;
 	}
 
-	src_port->connect (dst_port, src_port);
-
-	return 0;
+	return src_port->connect (dst_port, src_port);
 }
 
 int
@@ -740,9 +738,7 @@ PortEngineSharedImpl::connect (PortEngine::PortHandle src, const std::string& ds
 		return -1;
 	}
 
-	src_port->connect (dst_port, src_port);
-
-	return 0;
+	return src_port->connect (dst_port, src_port);
 }
 
 int
