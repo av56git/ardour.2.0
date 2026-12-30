@@ -34,6 +34,7 @@
 
 #include <ytkmm/settings.h>
 
+#include "pbd/atomic_file.h"
 #include "pbd/convert.h"
 #include "pbd/error.h"
 #include "pbd/failed_constructor.h"
@@ -434,7 +435,7 @@ UIConfiguration::store_color_theme ()
 
 	tree.set_root (root);
 
-	if (!tree.write (colorfile.c_str())){
+	if (!PBD::write_xml_config (tree, colorfile)) {
 		error << string_compose (_("Color file %1 not saved"), colorfile) << endmsg;
 		return -1;
 	}
@@ -501,24 +502,12 @@ UIConfiguration::save_state()
 
 	if (_dirty) {
 		std::string rcfile = Glib::build_filename (user_config_directory(), ui_config_file_name);
-		std::string tmp = rcfile + temp_suffix;
 
 		XMLTree tree;
 		tree.set_root (&get_state());
 
-		if (!tree.write (tmp.c_str())){
-			error << string_compose (_("Config file %1 not saved"), tmp) << endmsg;
-			if (g_remove (tmp.c_str()) != 0) {
-				error << string_compose(_("Could not remove temporary ui-config file \"%1\" (%2)"), tmp, g_strerror (errno)) << endmsg;
-			}
-			return -1;
-		}
-
-		if (::g_rename (tmp.c_str(), rcfile.c_str()) != 0) {
-			error << string_compose (_("could not rename temporary ui-config file %1 to %2 (%3)"), tmp, rcfile, g_strerror(errno)) << endmsg;
-			if (g_remove (tmp.c_str()) != 0) {
-				error << string_compose(_("Could not remove temporary ui-config file \"%1\" (%2)"), tmp, g_strerror (errno)) << endmsg;
-			}
+		if (!PBD::write_xml_config (tree, rcfile)) {
+			error << string_compose (_("Config file %1 not saved"), rcfile) << endmsg;
 			return -1;
 		}
 

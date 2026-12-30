@@ -24,6 +24,7 @@
 #include <glibmm/fileutils.h>
 #include <glibmm/miscutils.h>
 
+#include "pbd/atomic_file.h"
 #include "pbd/atomic.h"
 #include "pbd/debug.h"
 #include "pbd/stateful.h"
@@ -134,7 +135,6 @@ Stateful::add_instant_xml (XMLNode& node, const std::string& directory_path)
 	std::string instant_xml_path = Glib::build_filename (directory_path, "instant.xml");
 
 	XMLTree tree;
-	tree.set_filename(instant_xml_path);
 
 	/* Important: the destructor for an XMLTree deletes
 	   all of its nodes, starting at _root. We therefore
@@ -149,7 +149,7 @@ Stateful::add_instant_xml (XMLNode& node, const std::string& directory_path)
 	auto* copy = new XMLNode (*_instant_xml);
 	tree.set_root (copy);
 
-	if (!tree.write()) {
+	if (!PBD::write_xml_config (tree, instant_xml_path)) {
 		error << string_compose(_("Error: could not write %1"), instant_xml_path) << endmsg;
 	}
 }

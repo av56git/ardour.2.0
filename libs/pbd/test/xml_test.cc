@@ -3,6 +3,7 @@
 #include <glib.h>
 #include "pbd/gstdio_compat.h"
 #include "pbd/xml++.h"
+#include "pbd/atomic_file.h"
 
 #include <stdint.h>
 #include <unistd.h>
@@ -303,4 +304,34 @@ XMLTest::testPerfLargeXMLDocument ()
 	node_options.push_back (NodeOptions (great_grandchild_node_name, 16, 8));
 
 	test_xml_document ("testPerfLargeXMLDocument", node_options);
+}
+
+void
+XMLTest::testAtomicSettings ()
+{
+	const string dir = test_output_directory ("AtomicSettings");
+	const string path = Glib::build_filename (dir, "instant.xml");
+	XMLTree original;
+	original.set_root (new XMLNode ("Original"));
+	CPPUNIT_ASSERT (write_xml_config (original, path));
+	const string before = Glib::file_get_contents (path);
+
+	bool called = false;
+	CPPUNIT_ASSERT (!atomic_write (path, 0600, [&called] (FILE* file) {
+		called = fputs ("<Incomplete", file) >= 0;
+		return false;
+	}));
+	CPPUNIT_ASSERT (called);
+	CPPUNIT_ASSERT_EQUAL (before, Glib::file_get_contents (path));
+	CPPUNIT_ASSERT (!write_xml_config (original, dir));
+
+	XMLTree updated;
+	updated.set_root (new XMLNode ("Updated"));
+	updated.root ()->set_property ("name", std::string ("Caffè & tè"));
+	CPPUNIT_ASSERT (write_xml_config (updated, path));
+	XMLTree check;
+	CPPUNIT_ASSERT (check.read (path));
+	string value;
+	CPPUNIT_ASSERT (check.root ()->get_property ("name", value));
+	CPPUNIT_ASSERT_EQUAL (string ("Caffè & tè"), value);
 }

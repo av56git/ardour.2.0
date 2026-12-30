@@ -11,6 +11,7 @@
 
 #include "pbd/utf8_utils.h"
 #include "pbd/xml++.h"
+#include "pbd/atomic_file.h"
 
 #include <libxml/debugXML.h>
 #include <libxml/xpath.h>
@@ -189,6 +190,33 @@ XMLTree::write() const
 	}
 
 	return true;
+}
+
+bool
+PBD::write_xml_config (XMLTree const& tree, std::string const& path)
+{
+	if (!tree.root () || tree.compression () != 0 || path.empty ()) {
+		return false;
+	}
+
+	xmlDocPtr doc = xmlNewDoc (xml_version);
+	if (!doc) {
+		return false;
+	}
+	writenode (doc, tree.root (), doc->children, 1);
+	xmlChar* data = nullptr;
+	int size = 0;
+	xmlDocDumpFormatMemoryEnc (doc, &data, &size, "UTF-8", 1);
+	xmlFreeDoc (doc);
+	if (!data || size <= 0) {
+		xmlFree (data);
+		return false;
+	}
+
+	std::unique_ptr<xmlChar, xmlFreeFunc> buffer (data, xmlFree);
+	return atomic_write (path, 0600, [data, size] (FILE* file) {
+		return fwrite (data, 1, size, file) == static_cast<size_t> (size);
+	});
 }
 
 void

@@ -61,6 +61,7 @@
 #endif
 
 #include <glib.h>
+#include "pbd/atomic_file.h"
 #include "pbd/gstdio_compat.h"
 #include "pbd/locale_guard.h"
 #include "pbd/localtime_r.h"
@@ -1421,7 +1422,7 @@ Session::save_misc_port_state () const
 	 * does not hold up port callbacks. XMLTree owns its root. */
 	tree.set_root (_misc_port_state ? new XMLNode (*root) : root);
 	lm.release ();
-	bool ok = tree.write (rcfile.c_str());
+	bool ok = PBD::write_xml_config (tree, rcfile);
 
 	if (!ok) {
 		error << string_compose (_("port connections could not be saved to %1"), rcfile) << endmsg;

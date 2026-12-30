@@ -23,6 +23,7 @@
 #include <cstdio> /* for snprintf, grrr */
 
 #include <glib.h>
+#include "pbd/atomic_file.h"
 #include "pbd/gstdio_compat.h"
 #include <glibmm/miscutils.h>
 
@@ -169,23 +170,11 @@ int
 RCConfiguration::save_state()
 {
 	const std::string rcfile = Glib::build_filename (user_config_directory(), user_config_file_name);
-	const std::string tmp = rcfile + temp_suffix;
 
 	XMLTree tree;
 	tree.set_root (&get_state());
-	if (!tree.write (tmp.c_str())){
+	if (!PBD::write_xml_config (tree, rcfile)) {
 		error << string_compose (_("Config file %1 not saved"), rcfile) << endmsg;
-		if (g_remove (tmp.c_str()) != 0) {
-			error << string_compose(_("Could not remove temporary config file at path \"%1\" (%2)"), tmp, g_strerror (errno)) << endmsg;
-		}
-		return -1;
-	}
-
-	if (::g_rename (tmp.c_str(), rcfile.c_str()) != 0) {
-		error << string_compose (_("Could not rename temporary config file %1 to %2 (%3)"), tmp, rcfile, g_strerror(errno)) << endmsg;
-		if (g_remove (tmp.c_str()) != 0) {
-			error << string_compose(_("Could not remove temporary config file at path \"%1\" (%2)"), tmp, g_strerror (errno)) << endmsg;
-		}
 		return -1;
 	}
 
