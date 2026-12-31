@@ -87,7 +87,7 @@ class LIBARDOUR_API ExportGraphBuilder
 
   public:
 
-	ExportGraphBuilder (Session const & session);
+	ExportGraphBuilder (Session & session);
 	~ExportGraphBuilder ();
 
 	samplecnt_t process (samplecnt_t samples, bool last_cycle);
@@ -97,6 +97,7 @@ class LIBARDOUR_API ExportGraphBuilder
 	unsigned get_postprocessing_cycle_count() const;
 
 	void reset ();
+	void finish_files ();
 	void cleanup (bool remove_out_files = false);
 	void set_current_timespan (std::shared_ptr<ExportTimespan> span);
 	void add_config (FileSpec const & config, bool rt);
@@ -118,6 +119,9 @@ class LIBARDOUR_API ExportGraphBuilder
 
 	std::vector<std::string> _exported_files;
 
+	class PendingExport;
+	std::list<std::shared_ptr<PendingExport> > pending;
+	void prepare_file (FileSpec&);
 	void add_split_config (FileSpec const & config);
 
 	class Encoder {
@@ -180,6 +184,7 @@ class LIBARDOUR_API ExportGraphBuilder
 		typedef std::shared_ptr<AudioGrapher::SampleFormatConverter<short> > ShortConverterPtr;
 
 		FileSpec           config;
+		ExportGraphBuilder& graph;
 		int                data_width;
 		std::list<Encoder> children;
 
@@ -298,7 +303,7 @@ class LIBARDOUR_API ExportGraphBuilder
 		samplecnt_t               max_samples_out;
 	};
 
-	Session const & session;
+	Session & session;
 	std::shared_ptr<ExportTimespan> timespan;
 
 	// Roots for export processor trees

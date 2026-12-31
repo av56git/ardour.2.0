@@ -23,6 +23,8 @@
  */
 
 #include <vector>
+#include <stdexcept>
+#include "ardour/file_source.h"
 
 #include <glib.h>
 #include "pbd/gstdio_compat.h"
@@ -155,7 +157,138 @@ using std::string;
 
 namespace ARDOUR {
 
-ExportGraphBuilder::ExportGraphBuilder (Session const & session)
+static bool
+is_session_source (Session& session, std::string const& path)
+{
+	bool found = false;
+#ifdef PLATFORM_WINDOWS
+	/* The Windows CRT does not provide a usable inode number. */
+	Glib::ustring const target = Glib::ustring (PBD::canonical_path (path)).casefold ();
+#endif
+	session.foreach_source ([&] (std::shared_ptr<Source> source) {
+		if (found) {
+			return;
+		}
+		auto file = std::dynamic_pointer_cast<FileSource> (source);
+		if (!file) {
+			return;
+		}
+#ifdef PLATFORM_WINDOWS
+		found = target == Glib::ustring (PBD::canonical_path (file->path ())).casefold ();
+#else
+		found = PBD::equivalent_paths (path, file->path ());
+#endif
+	});
+	return found;
+}
+
+/* ExportHandler removes incomplete files on failure. Keep the previous
+ * mix outside its reach until the new WAV is closed and ready to rename. */
+class ExportGraphBuilder::PendingExport
+{
+public:
+	explicit PendingExport (std::string const& path)
+		: destination (path)
+	{}
+
+	~PendingExport ()
+	{
+		if (!temporary.empty ()) {
+			g_unlink (temporary.c_str ());
+		}
+		if (!folder.empty ()) {
+			g_rmdir (folder.c_str ());
+		}
+	}
+
+	bool prepare (ExportFilename& filename)
+	{
+		GStatBuf st;
+		replacing = g_lstat (destination.c_str (), &st) == 0;
+		if (replacing) {
+			if (!S_ISREG (st.st_mode)) {
+				errno = EINVAL;
+				return false;
+			}
+			if (g_access (destination.c_str (), 2) != 0) {
+				return false;
+			}
+			mode = st.st_mode & 0777;
+		} else if (errno != ENOENT) {
+			return false;
+		}
+
+		std::string pattern = Glib::build_filename (filename.get_folder (), ".ardour-export-XXXXXX");
+		if (!g_mkdtemp (&pattern[0])) {
+			return false;
+		}
+		folder.swap (pattern);
+		temporary = Glib::build_filename (folder, Glib::path_get_basename (destination));
+		filename.set_folder (folder);
+		return true;
+	}
+
+	bool publish ()
+	{
+		if (replacing && g_chmod (temporary.c_str (), mode) != 0) {
+			return false;
+		}
+		if (g_rename (temporary.c_str (), destination.c_str ()) != 0) {
+			return false;
+		}
+		temporary.clear ();
+		return true;
+	}
+
+	std::string const destination;
+
+private:
+	std::string folder;
+	std::string temporary;
+	bool replacing = false;
+	int mode = 0;
+};
+
+void
+ExportGraphBuilder::prepare_file (FileSpec& spec)
+{
+	if (spec.format->format_id () != ExportFormatBase::F_WAV || spec.format->type () != ExportFormatBase::T_Sndfile) {
+		return;
+	}
+
+	/* Keep analysis, reimport and post-export actions on the final path.
+	 * Only the encoder gets a private copy of the filename. */
+	spec.filename.reset (new ExportFilename (*spec.filename));
+	spec.filename->set_channel_config (spec.channel_config);
+	std::string const path = spec.filename->get_path (spec.format);
+	if (g_file_test (path.c_str (), G_FILE_TEST_EXISTS) && is_session_source (session, path)) {
+		throw std::runtime_error ("Cannot overwrite a session source: " + path);
+	}
+	auto file = std::make_shared<PendingExport> (path);
+	if (!file->prepare (*spec.filename)) {
+		throw std::runtime_error ("Cannot prepare " + path + ": " + g_strerror (errno));
+	}
+	pending.push_back (file);
+}
+
+void
+ExportGraphBuilder::finish_files ()
+{
+	if (pending.empty ()) {
+		return;
+	}
+	/* Release all writer references before renaming, including split channels. */
+	decltype (pending) completed;
+	completed.swap (pending);
+	reset ();
+	for (auto const& file : completed) {
+		if (!file->publish ()) {
+			throw std::runtime_error ("Cannot save " + file->destination + ": " + g_strerror (errno));
+		}
+	}
+}
+
+ExportGraphBuilder::ExportGraphBuilder (Session & session)
 	: session (session)
 	, thread_pool (PBD::hardware_concurrency())
 {
@@ -236,6 +369,7 @@ ExportGraphBuilder::reset ()
 	intermediates.clear ();
 	analysis_map.clear();
 	_exported_files.clear();
+	pending.clear ();
 	_realtime = false;
 	_master_align = 0;
 }
@@ -249,6 +383,7 @@ ExportGraphBuilder::cleanup (bool remove_out_files/*=false*/)
 		iter->remove_children(remove_out_files);
 		iter = channel_configs.erase(iter);
 	}
+	pending.clear ();
 }
 
 void
@@ -580,7 +715,8 @@ ExportGraphBuilder::Encoder::copy_files (std::string orig_path)
 /* SFC */
 
 ExportGraphBuilder::SFC::SFC (ExportGraphBuilder &parent, FileSpec const & new_config, samplecnt_t max_samples)
-	: data_width(0)
+	: graph (parent)
+	, data_width(0)
 {
 	config = new_config;
 	data_width = sndfile_data_width (Encoder::get_real_format (config));
@@ -705,8 +841,10 @@ ExportGraphBuilder::SFC::sink ()
 }
 
 void
-ExportGraphBuilder::SFC::add_child (FileSpec const & new_config)
+ExportGraphBuilder::SFC::add_child (FileSpec const & original)
 {
+	FileSpec new_config = original;
+	graph.prepare_file (new_config);
 	for (std::list<Encoder>::iterator it = children.begin(); it != children.end(); ++it) {
 		if (*it == new_config) {
 			it->add_child (new_config);

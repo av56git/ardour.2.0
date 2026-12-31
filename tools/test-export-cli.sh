@@ -74,3 +74,47 @@ ln -s "$audio" "$work/audio"
 expect_failure -o "$work/audio/input.wav"
 grep -Fq 'Cannot overwrite a session source' "$work/log"
 cmp "$work/out.wav" "$audio/input.wav"
+
+# Normalization finishes on a separate processing pass. The final file must
+# be closed and visible at its default path before success is reported.
+"$exporter" -n -B "$session" Original
+python3 - "$session/export/session.wav" <<'PY'
+import pathlib
+import sys
+import wave
+path = pathlib.Path(sys.argv[1])
+assert b'bext' in path.read_bytes()
+with wave.open(str(path)) as wav:
+    assert wav.getnframes() == 48000
+    assert wav.getsampwidth() == 2
+PY
+test -z "$(find "$work" -name '.ardour-export-*' -print -quit)"
+
+# Fail only the final rename after normalization. A post-processing failure
+# must return a normal error rather than aborting the audio thread.
+cat > "$work/rename.c" <<'C'
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+int rename (const char* from, const char* to)
+{
+    const char* blocked = getenv ("TEST_BLOCK_RENAME");
+    if (blocked && strcmp (blocked, to) == 0) {
+        errno = ENOSPC;
+        return -1;
+    }
+    int (*real_rename) (const char*, const char*) = dlsym (RTLD_NEXT, "rename");
+    return real_rename (from, to);
+}
+C
+cc -shared -fPIC "$work/rename.c" -ldl -o "$work/rename.so"
+cp "$work/previous" "$work/blocked.wav"
+(
+    export TEST_BLOCK_RENAME="$work/blocked.wav"
+    export LD_PRELOAD="$work/rename.so${LD_PRELOAD:+:$LD_PRELOAD}"
+    expect_failure -n -o "$work/blocked.wav"
+)
+cmp "$work/previous" "$work/blocked.wav"
+test -z "$(find "$work" -name '.ardour-export-*' -print -quit)"

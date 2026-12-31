@@ -167,9 +167,15 @@ ExportHandler::_timespan_thread_run (void* me)
 		} else {
 			Temporal::TempoMap::fetch ();
 			self->process_connection.disconnect ();
-			PBD::Mutex::Lock l (self->export_status->lock());
 			DiskReader::allocate_working_buffers ();
-			self->start_timespan ();
+			try {
+				PBD::Mutex::Lock l (self->export_status->lock ());
+				self->start_timespan ();
+			} catch (std::exception const& e) {
+				/* Later ranges start on this worker, outside the UI's catch. */
+				error << string_compose (_("Export initialization failed: %1"), e.what ()) << endmsg;
+				self->export_status->abort (true);
+			}
 			DiskReader::free_working_buffers ();
 		}
 	}
@@ -334,10 +340,15 @@ ExportHandler::handle_duplicate_format_extensions()
 int
 ExportHandler::process (samplecnt_t samples)
 {
+	/* A stopped engine may be waiting for this callback while holding
+	 * the status lock. Recheck cancellation under lock before writing. */
+	if (!export_status->running () || (!samples && !post_processing)) {
+		return 0;
+	}
+	PBD::Mutex::Lock l (export_status->lock ());
 	if (!export_status->running ()) {
 		return 0;
 	} else if (post_processing) {
-		PBD::Mutex::Lock l (export_status->lock());
 		if (AudioEngine::instance()->freewheeling ()) {
 			return post_process ();
 		} else {
@@ -345,7 +356,6 @@ ExportHandler::process (samplecnt_t samples)
 			return 0;
 		}
 	} else if (samples > 0) {
-		PBD::Mutex::Lock l (export_status->lock());
 		return process_timespan (samples);
 	}
 	return 0;
@@ -439,7 +449,9 @@ ExportHandler::finish_timespan ()
 	 * for a single config, config_map iterator below does not yet
 	 * take that into account.
 	 */
-	for (auto const& f : graph_builder->exported_files ()) {
+	auto const files = graph_builder->exported_files ();
+	graph_builder->finish_files ();
+	for (auto const& f : files) {
 		Session::Exported (current_timespan->name(), f, config_map.begin()->second.format->reimport(), current_timespan->get_start ()); /* EMIT SIGNAL */
 	}
 

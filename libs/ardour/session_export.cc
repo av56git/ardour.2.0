@@ -306,8 +306,8 @@ Session::process_export_fw (pframes_t nframes)
 		try {
 			ProcessExport (0);
 		} catch (std::exception & e) {
-			/* pre-roll export must not throw */
-			assert (0);
+			/* This callback also finalizes normalized exports. */
+			error << string_compose (_("Export ended unexpectedly: %1"), e.what ()) << endmsg;
 			export_status->abort (true);
 		}
 		return;
