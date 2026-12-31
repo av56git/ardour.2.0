@@ -168,6 +168,7 @@ private:
 	void display_selection_changed();
 	void btn_apply_clicked();
 	ARDOUR::PluginPtr load_plugin (ARDOUR::PluginInfoPtr);
+	bool show_status (ARDOUR::PluginManager::PluginStatusType, bool ignore_filters) const;
 	bool show_this_plugin (const ARDOUR::PluginInfoPtr&, const std::string&);
 
 	void favorite_changed (const std::string& path);

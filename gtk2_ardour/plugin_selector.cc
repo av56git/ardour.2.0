@@ -71,8 +71,6 @@ using namespace std;
 using namespace ArdourWidgets;
 using namespace ARDOUR_PLUGIN_UTILS;
 
-static const uint32_t MAX_CREATOR_LEN = 24;
-
 PluginSelector::PluginSelector (PluginManager& mgr)
 	: ArdourDialog (_("Plugin Selector"), true, false)
 	, search_clear_button (Stock::CLEAR)
@@ -123,6 +121,17 @@ PluginSelector::PluginSelector (PluginManager& mgr)
 	plugin_display.append_column (_("Type"), plugin_columns.type_name);
 	plugin_display.append_column (_("Audio I/O"),plugin_columns.audio_io);
 	plugin_display.append_column (_("MIDI I/O"), plugin_columns.midi_io);
+	/* Keep full UTF-8 strings for sorting and drag-and-drop. Only the
+	 * renderer shortens text, and users can widen any of these columns. */
+	for (int col = 1; col <= 3; ++col) {
+		auto column = plugin_display.get_column (col);
+		column->set_resizable (true);
+		column->set_expand (col == 1);
+		if (auto cell = dynamic_cast<Gtk::CellRendererText*> (column->get_first_cell ())) {
+			cell->property_ellipsize () = Pango::ELLIPSIZE_END;
+			cell->property_width_chars () = col == 1 ? 28 : 16;
+		}
+	}
 	plugin_display.set_headers_visible (true);
 	plugin_display.set_headers_clickable (true);
 	plugin_display.set_reorderable (false);
@@ -376,58 +385,49 @@ PluginSelector::added_row_clicked(GdkEventButton* event)
 }
 
 bool
+PluginSelector::show_status (PluginManager::PluginStatusType status, bool ignore_filters) const
+{
+	bool const hidden = status == PluginManager::Hidden || status == PluginManager::Concealed;
+	if (ignore_filters) {
+		return !hidden;
+	}
+	if (_fil_favorites_radio->get_active ()) {
+		return status == PluginManager::Favorite;
+	}
+	return hidden == _fil_hidden_radio->get_active ();
+}
+
+bool
 PluginSelector::show_this_plugin (const PluginInfoPtr& info, const std::string& searchstr)
 {
-	string mode;
-	bool maybe_show = false;
-	PluginManager::PluginStatusType status = manager.get_status (info);
-
-	if (info->is_internal ()) {
+	bool const ignore_filters = !searchstr.empty () && _search_ignore_checkbox->get_active ();
+	if (info->is_internal () || !show_status (manager.get_status (info), ignore_filters)) {
 		return false;
 	}
 
-	bool search_name = _search_name_checkbox->get_active();
-	bool search_tags = _search_tags_checkbox->get_active();
-	bool search_creator = false;
-
-	if (!search_name && !search_tags) {
-		search_name = true;
-		search_tags = true;
-		search_creator = true;
-	}
-
-	if (!searchstr.empty()) {
-
-		if (search_name) {
-			std::string compstr = info->name;
-			setup_search_string (compstr);
-			maybe_show |= match_search_strings (compstr, searchstr);
+	if (!searchstr.empty ()) {
+		/* Terms may match different fields. With neither box checked,
+		 * search all fields, including the creator. */
+		bool const name = _search_name_checkbox->get_active ();
+		bool const tags = _search_tags_checkbox->get_active ();
+		bool const all  = !name && !tags;
+		std::string fields;
+		if (name || all) {
+			fields = info->name;
 		}
-
-		if (search_tags) {
-			std::string compstr = manager.get_tags_as_string (info);
-			setup_search_string (compstr);
-			maybe_show |= match_search_strings (compstr, searchstr);
+		if (tags || all) {
+			fields += " ";
+			fields += manager.get_tags_as_string (info);
 		}
-
-		if (search_creator) {
-			std::string compstr = info->creator;
-			setup_search_string (compstr);
-			maybe_show |= match_search_strings (compstr, searchstr);
+		if (all) {
+			fields += " ";
+			fields += info->creator;
 		}
-
-		if (!maybe_show) {
+		setup_search_string (fields);
+		if (!match_search_strings (fields, searchstr)) {
 			return false;
 		}
-
-		/* user asked to ignore filters */
-		if (maybe_show && _search_ignore_checkbox->get_active()) {
-			if (status == PluginManager::Hidden) {
-				return false;
-			}
-			if (status == PluginManager::Concealed) {
-				return false;
-			}
+		if (ignore_filters) {
 			return true;
 		}
 	}
@@ -441,22 +441,6 @@ PluginSelector::show_this_plugin (const PluginInfoPtr& info, const std::string& 
 	}
 
 	if (_fil_utils_radio->get_active() && !(info->is_utility() || info->is_analyzer())) {
-		return false;
-	}
-
-	if (_fil_favorites_radio->get_active() && status != PluginManager::Favorite) {
-		return false;
-	}
-
-	if (_fil_hidden_radio->get_active() && (status != PluginManager::Hidden && status != PluginManager::Concealed)) {
-		return false;
-	}
-
-	if (!_fil_hidden_radio->get_active() && status == PluginManager::Hidden) {
-		return false;
-	}
-
-	if (!_fil_hidden_radio->get_active() && status == PluginManager::Concealed) {
 		return false;
 	}
 
@@ -582,13 +566,7 @@ PluginSelector::refiller (const PluginInfoList& plugs, const::std::string& searc
 			PluginManager::PluginStatusType status = manager.get_status (*i);
 			newrow[plugin_columns.favorite] = status == PluginManager::Favorite;
 
-			string name = (*i)->name;
-			if (name.length() > 48) {
-				name = name.substr (0, 48);
-				name.append("...");
-			}
-			newrow[plugin_columns.name] = name;
-
+			newrow[plugin_columns.name] = (*i)->name;
 			newrow[plugin_columns.type_name] = type;
 
 			/* Creator */
@@ -612,19 +590,8 @@ PluginSelector::refiller (const PluginInfoList& plugs, const::std::string& searc
 				creator = creator.substr (0, pos);
 			}
 
-			if (creator.length() > MAX_CREATOR_LEN) {
-				creator = creator.substr (0, MAX_CREATOR_LEN);
-				creator.append("...");
-			}
 			newrow[plugin_columns.creator] = creator;
-
-			/* Tags */
-			string tags = manager.get_tags_as_string(*i);
-			if (tags.length() > 32) {
-				tags = tags.substr (0, 32);
-				tags.append("...");
-			}
-			newrow[plugin_columns.tags] = tags;
+			newrow[plugin_columns.tags] = manager.get_tags_as_string (*i);
 
 			if ((*i)->reconfigurable_io ()) {
 				newrow[plugin_columns.audio_io] = "* / *";
@@ -887,13 +854,12 @@ PluginSelector::tag_entry_changed ()
 void
 PluginSelector::tags_changed (PluginType t, std::string unique_id, std::string tags)
 {
-	if (plugin_display.get_selection()->count_selected_rows() != 0) {
-		TreeModel::Row row = *(plugin_display.get_selection()->get_selected());
-		if (tags.length() > 32) {
-			tags = tags.substr (0, 32);
-			tags.append ("...");
+	for (auto row : plugin_model->children ()) {
+		PluginInfoPtr info = row[plugin_columns.plugin];
+		if (info && info->type == t && info->unique_id == unique_id) {
+			row[plugin_columns.tags] = tags;
+			return;
 		}
-		row[plugin_columns.tags] = tags;
 	}
 }
 
@@ -904,21 +870,13 @@ PluginSelector::plugin_status_changed (PluginType t, std::string uid, PluginMana
 	for (i = plugin_model->children().begin(); i != plugin_model->children().end(); ++i) {
 		PluginInfoPtr pp = (*i)[plugin_columns.plugin];
 		if ((pp->type == t) && (pp->unique_id == uid)) {
-			(*i)[plugin_columns.favorite] = (stat == PluginManager::Favorite) ? true : false;
-
-			/* if plug was hidden, remove it from the view */
-			if (stat == PluginManager::Hidden || stat == PluginManager::Concealed) {
-				if (!_fil_hidden_radio->get_active() && !_fil_all_radio->get_active()) {
-					plugin_model->erase(i);
-				}
-			} else if (_fil_hidden_radio->get_active()) {
-				plugin_model->erase(i);
+			/* Use the same visibility rules as refill, and erase at most once. */
+			bool const ignore_filters = !search_entry.get_text ().empty () && _search_ignore_checkbox->get_active ();
+			if (show_status (stat, ignore_filters)) {
+				(*i)[plugin_columns.favorite] = (stat == PluginManager::Favorite) ? true : false;
+			} else {
+				plugin_model->erase (i);
 			}
-			/* if no longer a favorite, remove it from the view */
-			if (stat != PluginManager::Favorite && _fil_favorites_radio->get_active()) {
-					plugin_model->erase(i);
-			}
-
 			return;
 		}
 	}
