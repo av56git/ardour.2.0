@@ -43,6 +43,13 @@ jobs:
       - name: Build with test support
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # Forks can omit release tags. Waf derives the major and minor
+          # version from git describe, so restore the official base locally.
+          if ! git describe >/dev/null 2>&1; then
+            git fetch --no-tags https://github.com/Ardour/ardour.git refs/tags/9.11:refs/tags/9.11
+            test "$(git rev-parse refs/tags/9.11)" = 4ae7ec774d2658fd1e3fb6594816a951424f20a8
+            git describe
+          fi
           python3 waf configure --test --with-backends=dummy,pulseaudio --use-lld --no-phone-home
           python3 waf build -j4
       - name: Run unit and integration tests
