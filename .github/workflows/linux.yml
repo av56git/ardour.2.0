@@ -1,0 +1,49 @@
+name: Linux audio regression tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [ardour-2.0-dev]
+  pull_request:
+    branches: [ardour-2.0-dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-audio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 150
+    steps:
+      - name: Install build and test dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates gettext git lld pkg-config python3 \
+            libarchive-dev libasound2-dev libaubio-dev libboost-dev libcairomm-1.0-dev \
+            libcppunit-dev libcurl4-openssl-dev libdbus-1-dev libfftw3-dev libflac-dev \
+            libfluidsynth-dev libfontconfig-dev libglibmm-2.4-dev libhidapi-dev \
+            liblilv-dev liblo-dev liblrdf0-dev libogg-dev libpangomm-1.4-dev libpng-dev \
+            libpulse-dev librubberband-dev libsamplerate0-dev libsndfile1-dev libtag1-dev \
+            libudev-dev libusb-1.0-0-dev libwebsockets-dev libx11-dev libxext-dev libxi-dev \
+            libxml2-dev libxrandr-dev lv2-dev vamp-plugin-sdk \
+            fonts-dejavu-core x11-utils xauth xvfb \
+            libjpeg-dev libxinerama-dev locales
+          localedef -i fr_FR -f UTF-8 fr_FR.UTF-8
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build with test support
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 waf configure --test --with-backends=dummy,pulseaudio --use-lld --no-phone-home
+          python3 waf build -j4
+      - name: Run unit and integration tests
+        run: tools/test-linux.sh
