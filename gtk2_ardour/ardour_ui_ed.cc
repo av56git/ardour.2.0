@@ -44,6 +44,9 @@
 #include "pbd/file_utils.h"
 #include "pbd/fpu.h"
 #include "pbd/convert.h"
+#include "pbd/match.h"
+#include "ardour_dialog.h"
+#include <ydk/gdkkeysyms.h>
 #include "pbd/openuri.h"
 #include "pbd/types_convert.h"
 
@@ -167,6 +170,134 @@ ARDOUR_UI::update_ssc_status ()
 		}
 	}
 }
+
+namespace {
+
+struct MenuCommand {
+	Glib::RefPtr<Gtk::Action> action;
+	Glib::ustring label;
+	Glib::ustring group;
+	std::string search;
+};
+
+void
+collect_commands (Gtk::MenuShell& menu, Glib::ustring const& group, std::vector<MenuCommand>& commands)
+{
+	for (auto widget : menu.get_children ()) {
+		auto item = dynamic_cast<Gtk::MenuItem*> (widget);
+		if (!item || !item->get_visible () || !item->is_sensitive ()) {
+			continue;
+		}
+		auto action = Glib::wrap (gtk_activatable_get_related_action (GTK_ACTIVATABLE (item->gobj ())), true);
+		if (!action || !action->is_visible () || !action->is_sensitive ()) {
+			continue;
+		}
+		Glib::ustring label = action->get_label ();
+		if (label.empty () || action->get_name () == "FindCommand") {
+			continue;
+		}
+		if (item->has_submenu ()) {
+			collect_commands (*item->get_submenu (), group.empty () ? label : group + " / " + label, commands);
+		} else {
+			commands.push_back ({action, label, group, (label + " " + group).casefold ().raw ()});
+		}
+	}
+}
+
+void
+find_command ()
+{
+	auto menu = dynamic_cast<Gtk::MenuBar*> (ActionManager::get_widget (X_("/Main")));
+	if (!menu) {
+		return;
+	}
+	std::vector<MenuCommand> commands;
+	collect_commands (*menu, "", commands);
+
+	struct Columns : Gtk::TreeModel::ColumnRecord {
+		Gtk::TreeModelColumn<Glib::ustring> label;
+		Gtk::TreeModelColumn<Glib::ustring> group;
+		Gtk::TreeModelColumn<unsigned> index;
+		Columns () { add (label); add (group); add (index); }
+	} columns;
+
+	ArdourDialog dialog (_("Find Command"), true);
+	Gtk::Entry search;
+	Gtk::ScrolledWindow scroll;
+	auto model = Gtk::ListStore::create (columns);
+	Gtk::TreeView view (model);
+	Gtk::Label empty (_("No matching commands"));
+	empty.set_no_show_all (true);
+	view.append_column (_("Command"), columns.label);
+	view.append_column (_("Menu"), columns.group);
+	view.get_column (0)->set_expand (true);
+	view.set_enable_search (false);
+	scroll.set_policy (Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
+	scroll.add (view);
+	dialog.get_vbox ()->set_spacing (8);
+	dialog.get_vbox ()->pack_start (search, Gtk::PACK_SHRINK);
+	dialog.get_vbox ()->pack_start (scroll);
+	dialog.get_vbox ()->pack_start (empty);
+	dialog.add_button (Gtk::Stock::CANCEL, Gtk::RESPONSE_CANCEL);
+	dialog.add_button (_("Run"), Gtk::RESPONSE_ACCEPT);
+	dialog.set_default_size (620, 420);
+	dialog.set_response_sensitive (Gtk::RESPONSE_ACCEPT, false);
+	view.get_selection ()->signal_changed ().connect ([&] {
+		dialog.set_response_sensitive (Gtk::RESPONSE_ACCEPT, view.get_selection ()->count_selected_rows () > 0);
+	});
+	auto refill = [&] {
+		model->clear ();
+		auto query = search.get_text ().casefold ();
+		for (unsigned i = 0; i < commands.size (); ++i) {
+			auto const& cmd = commands[i];
+			if (!PBD::match_search_strings (cmd.search, query.raw ())) {
+				continue;
+			}
+			auto row = *model->append ();
+			row[columns.label] = cmd.label;
+			row[columns.group] = cmd.group;
+			row[columns.index] = i;
+		}
+		empty.set_visible (model->children ().empty ());
+		scroll.set_visible (!model->children ().empty ());
+		if (!model->children ().empty () && !query.empty ()) {
+			view.set_cursor (model->get_path (model->children ().begin ()));
+		}
+	};
+	search.signal_changed ().connect (refill);
+	search.signal_activate ().connect ([&] {
+		if (view.get_selection ()->count_selected_rows ()) {
+			dialog.response (Gtk::RESPONSE_ACCEPT);
+		}
+	});
+	search.signal_key_press_event ().connect ([&] (GdkEventKey* event) {
+		if (event->keyval != GDK_Down || model->children ().empty ()) {
+			return false;
+		}
+		view.grab_focus ();
+		return true;
+	}, false);
+	view.signal_row_activated ().connect ([&] (Gtk::TreeModel::Path const&, Gtk::TreeViewColumn*) {
+		dialog.response (Gtk::RESPONSE_ACCEPT);
+	});
+	refill ();
+	dialog.show_all_children ();
+	search.grab_focus ();
+	if (dialog.run () != Gtk::RESPONSE_ACCEPT) {
+		return;
+	}
+	auto selected = view.get_selection ()->get_selected ();
+	if (!selected) {
+		return;
+	}
+	auto action = commands[(*selected)[columns.index]].action;
+	dialog.hide ();
+	if (action->is_sensitive () && action->is_visible ()) {
+		action->activate ();
+	}
+}
+
+} // namespace
 
 void
 ARDOUR_UI::install_actions ()
@@ -306,6 +437,8 @@ ARDOUR_UI::install_actions ()
 	ActionManager::session_sensitive_actions.push_back (act);
 
 	act = ActionManager::register_action (main_actions, X_("FlushWastebasket"), _("Flush Wastebasket"),  sigc::mem_fun (*(ARDOUR_UI::instance()), &ARDOUR_UI::flush_trash));
+
+	ActionManager::register_action (main_actions, X_("FindCommand"), _("Find Command..."), sigc::ptr_fun (&find_command));
 
 	act = ActionManager::register_action (main_actions, X_("PrintKeyBindings"), _("Print Keyboard Shortcuts"),  sigc::ptr_fun (&KeyEditor::print));
 

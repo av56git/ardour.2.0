@@ -760,6 +760,7 @@
       <menuitem action='toggle-luawindow'/>
       <menuitem action='ManageTemplates'/>
       <menuitem action='toggle-transport-masters'/>
+      <menuitem action='FindCommand'/>
       <menuitem action='toggle-key-editor'/>
 
       <separator/><!-- Performance measurement !-->
