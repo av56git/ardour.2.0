@@ -639,7 +639,13 @@ main (int argc, char** argv)
 	} else if (is_tty () || interactive) {
 		interactive_interpreter ();
 	} else {
-		res = luaL_dofile (lua->getState (), NULL);
+		lua_State* L = lua->getState ();
+		res = luaL_dofile (L, NULL);
+		if (res != 0) {
+			const char* text = lua_tostring (L, -1);
+			cerr << "Error: " << (text ? text : luaL_typename (L, -1)) << endl;
+			lua_pop (L, 1);
+		}
 	}
 
 	if (session) {

@@ -19,10 +19,19 @@
 #include <assert.h>
 #include "lua/luastate.h"
 
+/* Lua permits any value as an error object. Avoid invoking user code
+ * (including __tostring) while reporting an error. */
+static const char*
+error_text (lua_State* L)
+{
+	const char* text = lua_tostring (L, -1);
+	return text ? text : luaL_typename (L, -1);
+}
+
 // from lauxlib.c
 static int panic (lua_State *L) {
 	lua_writestringerror("PANIC: unprotected error in call to Lua API (%s)\n",
-			lua_tostring(L, -1));
+			error_text (L));
 	return 0;  /* return to Lua to abort */
 }
 
@@ -63,7 +72,7 @@ int
 LuaState::do_command (std::string cmd) {
 	int result = luaL_dostring (L, cmd.c_str());
 	if (result != 0) {
-		print ("Error: " + std::string (lua_tostring (L, -1)));
+		print ("Error: " + std::string (error_text (L)));
 	}
 	return result;
 }
@@ -72,7 +81,7 @@ int
 LuaState::do_file (std::string fn) {
 	int result = luaL_dofile (L, fn.c_str());
 	if (result != 0) {
-		print ("Error: " + std::string (lua_tostring (L, -1)));
+		print ("Error: " + std::string (error_text (L)));
 	}
 	return result;
 }
