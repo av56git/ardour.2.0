@@ -31,17 +31,34 @@ MutexTest::test_cond ()
 
 	CPPUNIT_ASSERT (!_cond.wait_for (_mutex, std::chrono::milliseconds (1000)));
 
-	thread t1 ([&]() { _cond.signal (); });
-	_cond.wait (_mutex);
-	CPPUNIT_ASSERT (lm.locked ()); // check that mutex is locked
-	CPPUNIT_ASSERT (!_mutex.trylock ()); // check that mutex is locked
-	t1.join();
-
-	thread t2 ([&]() { PBD::Mutex::Lock lm (_mutex); _cond.signal (); });
-	if (_cond.wait_for (_mutex, std::chrono::milliseconds (1000))) {
-		t2.join();
-	} else {
-		t2.detach();
-		CPPUNIT_ASSERT_MESSAGE ("_cond.wait_until failed", false);
+	/* Wait until the test releases the mutex inside wait(). Otherwise
+	 * the notification can be lost before the test starts waiting. */
+	bool ready = false;
+	thread t1 ([&]() {
+		{
+			PBD::Mutex::Lock guard (_mutex);
+			ready = true;
+		}
+		_cond.signal ();
+	});
+	while (!ready) {
+		_cond.wait (_mutex);
 	}
+	t1.join ();
+	CPPUNIT_ASSERT (lm.locked ());
+	CPPUNIT_ASSERT (!_mutex.trylock ());
+
+	ready = false;
+	thread t2 ([&]() {
+		PBD::Mutex::Lock guard (_mutex);
+		ready = true;
+		_cond.signal ();
+	});
+	while (!ready && _cond.wait_for (_mutex, std::chrono::milliseconds (1000))) {
+		/* Ignore spurious wakeups. */
+	}
+	bool const notified = ready;
+	lm.release ();
+	t2.join ();
+	CPPUNIT_ASSERT_MESSAGE ("_cond.wait_for failed", notified);
 }
