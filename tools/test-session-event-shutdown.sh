@@ -9,11 +9,16 @@ export XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache"
 status=0
 gtk2_ardour/arlua - "$work/Tracks" >"$work/log" 2>&1 <<'LUA' || status=$?
 local path = arg[1]
+-- Opt in to larger sessions without slowing down the default regression.
+local tracks = tonumber (os.getenv ("ARDOUR_STRESS_TRACKS") or "8")
+local cycles = tonumber (os.getenv ("ARDOUR_STRESS_CYCLES") or "5")
+assert (tracks and tracks >= 1 and tracks <= 256 and tracks % 1 == 0)
+assert (cycles and cycles >= 1 and cycles <= 100 and cycles % 1 == 0)
 local s = assert (create_session (path, "Tracks", 48000))
 local source = ARDOUR.TransportRequestSource.TRS_UI
 local locate = ARDOUR.LocateTransportDisposition
 local pause = ARDOUR.LuaAPI.usleep
-s:new_audio_track (1, 2, ARDOUR.RouteGroup (), 8, "Audio",
+s:new_audio_track (1, 2, ARDOUR.RouteGroup (), tracks, "Audio",
                    ARDOUR.PresentationInfo.max_order, ARDOUR.TrackMode.Normal, true)
 local function arm (value)
     for track in s:get_tracks ():iter () do
@@ -33,14 +38,14 @@ pause (200000)
 assert (s:save_state ("", false, false, false, false, false) == 0)
 close_session ()
 
-for i = 1, 5 do
+for i = 1, cycles do
     s = assert (load_session (path, "Tracks"))
     local count = 0
     for track in s:get_tracks ():iter () do
         assert (not track:to_track ():playlist ():empty ())
         count = count + 1
     end
-    assert (count == 8)
+    assert (count == tracks)
     s:request_locate (0, false, locate.MustStop, source)
     pause (200000)
     s:request_roll (source)
