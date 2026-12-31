@@ -8,6 +8,8 @@
 #include "pbd/file_utils.h"
 #include "ardour/session.h"
 #include "ardour/audioengine.h"
+#include "ardour/buffer_manager.h"
+#include "ardour/thread_buffers.h"
 #include "ardour/smf_source.h"
 #include "ardour/midi_model.h"
 
@@ -174,4 +176,22 @@ SessionTest::rename_snapshot ()
 	CPPUNIT_ASSERT (Glib::file_test (Glib::build_filename (dir, "Final.ardour"), Glib::FILE_TEST_IS_REGULAR));
 	delete session;
 	stop_and_destroy_backend ();
+}
+
+void
+SessionTest::pan_buffers_grow ()
+{
+	/* A larger process block needs more samples even at the same width. */
+	std::unique_ptr<ThreadBuffers, decltype (&BufferManager::put_thread_buffers)> buffers (
+	    BufferManager::get_thread_buffers (), BufferManager::put_thread_buffers);
+	CPPUNIT_ASSERT (buffers.get ());
+	ChanCount const channels (DataType::AUDIO, 2);
+	buffers->ensure_buffers (channels, 256);
+	uint32_t const larger = buffers->npan_samples + 4096;
+	buffers->ensure_buffers (channels, larger);
+	CPPUNIT_ASSERT (buffers->npan_samples >= larger);
+	CPPUNIT_ASSERT (buffers->npan_buffers >= 2);
+	for (uint32_t channel = 0; channel < 2; ++channel) {
+		buffers->pan_automation_buffer[channel][larger - 1] = 0;
+	}
 }
