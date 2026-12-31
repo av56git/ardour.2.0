@@ -277,7 +277,11 @@ SessionDialog::SessionDialog (DialogTab initial_tab, const std::string& session_
 		setup_demo_sessions ();
 	}
 
+	recent_scroller.set_no_show_all (true);
+	recent_label.set_no_show_all (true);
+	recent_label.set_size_request (-1, 300);
 	recent_vbox.pack_start (recent_scroller, true, true);
+	recent_vbox.pack_start (recent_label, true, true);
 
 	get_vbox()->show_all ();
 
@@ -542,9 +546,14 @@ SessionDialog::setup_recent_sessions ()
 	label->set_mnemonic_widget (recent_search);
 	search->pack_start (*label, PACK_SHRINK);
 	search->pack_start (recent_search, PACK_EXPAND_WIDGET);
-	search->pack_start (recent_label, PACK_SHRINK);
 	recent_vbox.pack_start (*search, PACK_SHRINK, 6);
 	recent_search.set_tooltip_text (_("Search recent sessions and snapshots"));
+	recent_search.signal_icon_release ().connect ([this] (Gtk::EntryIconPosition pos, GdkEventButton const* event) {
+		if (pos == Gtk::ENTRY_ICON_SECONDARY && event->button == 1) {
+			recent_search.set_text ("");
+			recent_search.grab_focus ();
+		}
+	});
 	recent_search.signal_changed ().connect (sigc::mem_fun (*this, &SessionDialog::filter_recent_sessions));
 	recent_search.signal_activate ().connect ([this] {
 		if (recent_session_display.get_selection ()->count_selected_rows ()) {
@@ -564,6 +573,11 @@ SessionDialog::setup_recent_sessions ()
 	}, false);
 
 	recent_session_display.append_column (_("Session Name"), recent_session_columns.visible_name);
+	auto name_column = recent_session_display.get_column (0);
+	name_column->set_expand (true);
+	if (auto cell = dynamic_cast<Gtk::CellRendererText*> (name_column->get_first_cell ())) {
+		cell->property_ellipsize () = Pango::ELLIPSIZE_MIDDLE;
+	}
 	recent_session_display.append_column (_("Sample Rate"), recent_session_columns.sample_rate);
 #ifdef MIXBUS
 	recent_session_display.append_column (_("Modified With"), recent_session_columns.modified_with);
@@ -1359,17 +1373,30 @@ SessionDialog::filter_recent_sessions ()
 	if (!recent_filter) {
 		return;
 	}
+	bool const was_empty = recent_query.empty ();
 	recent_query = recent_search.get_text ().casefold ();
+	if (recent_query.empty () != was_empty) {
+		if (recent_query.empty ()) {
+			recent_search.set_icon_from_pixbuf (Glib::RefPtr<Gdk::Pixbuf> (), Gtk::ENTRY_ICON_SECONDARY);
+		} else {
+			static auto const clear_icon = ARDOUR_UI_UTILS::get_icon ("close");
+			recent_search.set_icon_from_pixbuf (clear_icon, Gtk::ENTRY_ICON_SECONDARY);
+			recent_search.set_icon_tooltip_text (_("Click to reset search string"), Gtk::ENTRY_ICON_SECONDARY);
+		}
+	}
 	auto selection = recent_session_display.get_selection ();
 	selection->unselect_all ();
 	recent_filter->refilter ();
 	auto first = recent_sorted->children ().begin ();
 	if (!first) {
+		recent_scroller.hide ();
+		recent_label.show ();
 		recent_label.set_text (recent_session_model->children ().empty () ? _("No recent sessions") : _("No matching sessions"));
 		open_button->set_sensitive (false);
 		return;
 	}
-	recent_label.set_text ("");
+	recent_label.hide ();
+	recent_scroller.show ();
 	if (recent_query.empty ()) {
 		recent_session_display.collapse_all ();
 	} else {
