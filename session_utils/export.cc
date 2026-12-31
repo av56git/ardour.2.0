@@ -24,6 +24,8 @@
 #include <getopt.h>
 #endif
 #include <glibmm.h>
+#include <glib/gstdio.h>
+#include <cerrno>
 
 #include "common.h"
 
@@ -82,6 +84,72 @@ struct ExportSettings
 	ExportFormatBase::SampleFormat _sample_format;
 	bool _normalize;
 	bool _bwf;
+};
+
+/* ExportHandler removes incomplete files on failure. Keep the previous
+ * mix outside its reach until the new WAV is closed and ready to rename. */
+class PendingExport
+{
+public:
+	explicit PendingExport (std::string const& path)
+		: destination (path)
+	{}
+
+	~PendingExport ()
+	{
+		if (!temporary.empty ()) {
+			g_unlink (temporary.c_str ());
+		}
+		if (!folder.empty ()) {
+			g_rmdir (folder.c_str ());
+		}
+	}
+
+	bool prepare (ExportFilename& filename)
+	{
+		GStatBuf st;
+		replacing = g_lstat (destination.c_str (), &st) == 0;
+		if (replacing) {
+			if (!S_ISREG (st.st_mode)) {
+				errno = EINVAL;
+				return false;
+			}
+			if (g_access (destination.c_str (), 2) != 0) {
+				return false;
+			}
+			mode = st.st_mode & 0777;
+		} else if (errno != ENOENT) {
+			return false;
+		}
+
+		std::string pattern = Glib::build_filename (filename.get_folder (), ".ardour-export-XXXXXX");
+		if (!g_mkdtemp (&pattern[0])) {
+			return false;
+		}
+		folder.swap (pattern);
+		temporary = Glib::build_filename (folder, Glib::path_get_basename (destination));
+		filename.set_folder (folder);
+		return true;
+	}
+
+	bool publish ()
+	{
+		if (replacing && g_chmod (temporary.c_str (), mode) != 0) {
+			return false;
+		}
+		if (g_rename (temporary.c_str (), destination.c_str ()) != 0) {
+			return false;
+		}
+		temporary.clear ();
+		return true;
+	}
+
+private:
+	std::string const destination;
+	std::string folder;
+	std::string temporary;
+	bool replacing = false;
+	int mode = 0;
 };
 
 static int export_session (Session *session,
@@ -177,12 +245,15 @@ static int export_session (Session *session,
 		b->set_from_session (*session, tsp->get_start ());
 	}
 
-	cout << "* Writing " << Glib::build_filename (fnp->get_folder(), tsp->name() + ".wav") << endl;
-
-
-	/* output */
-	fnp->set_timespan(tsp);
+	fnp->set_timespan (tsp);
 	fnp->include_label = false;
+	std::string const destination = fnp->get_path (fmp);
+	PendingExport output (destination);
+	if (!output.prepare (*fnp)) {
+		cerr << "Cannot prepare " << destination << ": " << g_strerror (errno) << endl;
+		return -1;
+	}
+	cout << "* Writing " << destination << endl;
 
 	/* do audio export */
 	fmp->set_soundcloud_upload(false);
@@ -220,6 +291,11 @@ static int export_session (Session *session,
 	status->finish (TRS_UI);
 	if (failed) {
 		cerr << "Export failed or was cancelled.\n";
+		return -1;
+	}
+
+	if (!output.publish ()) {
+		cerr << "Cannot save " << destination << ": " << g_strerror (errno) << endl;
 		return -1;
 	}
 

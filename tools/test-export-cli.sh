@@ -36,7 +36,26 @@ expect_failure -b 24bit -o "$work/invalid.wav"
 expect_failure --samplerate 48000junk -o "$work/invalid.wav"
 test ! -e "$work/invalid.wav"
 
+# A short write must leave the previous mix intact, including its mode.
+printf 'previous mix' > "$work/previous"
+cp "$work/previous" "$work/out.wav"
+chmod 640 "$work/out.wav"
+(
+    trap '' XFSZ
+    ulimit -f 64
+    expect_failure -o "$work/out.wav"
+)
+cmp "$work/previous" "$work/out.wav"
+test -z "$(find "$work" -name '.ardour-export-*' -print -quit)"
+
+ln -s out.wav "$work/link.wav"
+expect_failure -o "$work/link.wav"
+test -L "$work/link.wav"
+cmp "$work/previous" "$work/out.wav"
+
 "$exporter" -b 24 --samplerate 48000 -o "$work/out.wav" "$session" Original
+test "$(stat -c %a "$work/out.wav")" = 640
+test -z "$(find "$work" -name '.ardour-export-*' -print -quit)"
 python3 - "$work/out.wav" <<'PY'
 import sys
 import wave
