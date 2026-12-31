@@ -31,6 +31,8 @@
 
 #include "pbd/basename.h"
 #include "pbd/enumwriter.h"
+#include "pbd/file_utils.h"
+#include "ardour/file_source.h"
 
 #include "ardour/broadcast_info.h"
 #include "ardour/export_handler.h"
@@ -85,6 +87,31 @@ struct ExportSettings
 	bool _normalize;
 	bool _bwf;
 };
+
+static bool
+is_session_source (Session& session, std::string const& path)
+{
+	bool found = false;
+#ifdef PLATFORM_WINDOWS
+	/* The Windows CRT does not provide a usable inode number. */
+	Glib::ustring const target = Glib::ustring (PBD::canonical_path (path)).casefold ();
+#endif
+	session.foreach_source ([&] (std::shared_ptr<Source> source) {
+		if (found) {
+			return;
+		}
+		auto file = std::dynamic_pointer_cast<FileSource> (source);
+		if (!file) {
+			return;
+		}
+#ifdef PLATFORM_WINDOWS
+		found = target == Glib::ustring (PBD::canonical_path (file->path ())).casefold ();
+#else
+		found = PBD::equivalent_paths (path, file->path ());
+#endif
+	});
+	return found;
+}
 
 /* ExportHandler removes incomplete files on failure. Keep the previous
  * mix outside its reach until the new WAV is closed and ready to rename. */
@@ -248,6 +275,10 @@ static int export_session (Session *session,
 	fnp->set_timespan (tsp);
 	fnp->include_label = false;
 	std::string const destination = fnp->get_path (fmp);
+	if (Glib::file_test (destination, Glib::FILE_TEST_EXISTS) && is_session_source (*session, destination)) {
+		cerr << "Cannot overwrite a session source: " << destination << endl;
+		return -1;
+	}
 	PendingExport output (destination);
 	if (!output.prepare (*fnp)) {
 		cerr << "Cannot prepare " << destination << ": " << g_strerror (errno) << endl;

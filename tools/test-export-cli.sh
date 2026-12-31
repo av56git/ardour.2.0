@@ -65,3 +65,12 @@ with wave.open(sys.argv[1]) as wav:
     assert wav.getsampwidth() == 3
     assert wav.getnframes() == 48000
 PY
+
+# Refer to an imported file through an alternate path to the same directory.
+audio="$session/interchange/Original/audiofiles"
+cp "$work/out.wav" "$audio/input.wav"
+sed -i 's|<Sources/>|<Sources><Source name="input.wav" type="audio" channel="0" flags="CanRename" id="9001"/></Sources>|' "$session/Original.ardour"
+ln -s "$audio" "$work/audio"
+expect_failure -o "$work/audio/input.wav"
+grep -Fq 'Cannot overwrite a session source' "$work/log"
+cmp "$work/out.wav" "$audio/input.wav"
