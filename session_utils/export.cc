@@ -134,13 +134,18 @@ static int export_session (Session *session,
 	samplepos_t start, end;
 	start = session->current_start_sample();
 	end   = session->current_end_sample();
+	if (end <= start) {
+		cerr << "Export failed: empty session range.\n";
+		return -1;
+	}
 	tsp->set_range (start, end);
 	tsp->set_range_id ("session");
 
 	/* add master outs as default */
-	IO* master_out = session->master_out()->output().get();
-	if (!master_out) {
-		PBD::warning << _("Export Util: No Master Out Ports to Connect for Audio Export") << endmsg;
+	auto master = session->master_out ();
+	auto master_out = master ? master->output () : nullptr;
+	if (!master_out || !master_out->n_ports ().n_audio ()) {
+		cerr << _("Export Util: No Master Out Ports to Connect for Audio Export") << endl;
 		return -1;
 	}
 
@@ -184,6 +189,7 @@ static int export_session (Session *session,
 	session->get_export_handler()->add_export_config (tsp, ccp, fmp, fnp, b);
 
 	if (0 != session->get_export_handler()->do_export()) {
+		cerr << "Export failed to start.\n";
 		return -1;
 	}
 
@@ -210,7 +216,12 @@ static int export_session (Session *session,
 	}
 	printf("\n");
 
+	bool const failed = status->aborted () || status->errors ();
 	status->finish (TRS_UI);
+	if (failed) {
+		cerr << "Export failed or was cancelled.\n";
+		return -1;
+	}
 
 	printf ("* Done.\n");
 	return 0;
@@ -258,6 +269,7 @@ int main (int argc, char* argv[])
 		{ "output",     1, 0, 'o' },
 		{ "samplerate", 1, 0, 's' },
 		{ "version",    0, 0, 'V' },
+		{ 0, 0, 0, 0 }
 	};
 
 	int c = 0;
@@ -266,25 +278,17 @@ int main (int argc, char* argv[])
 		switch (c) {
 
 			case 'b':
-				switch (atoi (optarg)) {
-					case 16:
-						settings._sample_format = ExportFormatBase::SF_16;
-						break;
-					case 24:
-						settings._sample_format = ExportFormatBase::SF_24;
-						break;
-					case 32:
-						settings._sample_format = ExportFormatBase::SF_32;
-						break;
-					case 0:
-						if (0 == strcmp (optarg, "float")) {
-							settings._sample_format = ExportFormatBase::SF_Float;
-							break;
-						}
-						[[fallthrough]];
-					default:
-						fprintf(stderr, "Invalid Bit Depth\n");
-						break;
+				if (!strcmp (optarg, "16")) {
+					settings._sample_format = ExportFormatBase::SF_16;
+				} else if (!strcmp (optarg, "24")) {
+					settings._sample_format = ExportFormatBase::SF_24;
+				} else if (!strcmp (optarg, "32")) {
+					settings._sample_format = ExportFormatBase::SF_32;
+				} else if (!strcmp (optarg, "float")) {
+					settings._sample_format = ExportFormatBase::SF_Float;
+				} else {
+					cerr << "Invalid bit depth (expected 16, 24, 32 or float).\n";
+					return EXIT_FAILURE;
 				}
 				break;
 
@@ -302,11 +306,13 @@ int main (int argc, char* argv[])
 
 			case 's':
 				{
-					const int sr = atoi (optarg);
-					if (sr >= 8000 && sr <= 192000) {
+					char* end = nullptr;
+					long const sr = strtol (optarg, &end, 10);
+					if (*end == 0 && sr >= 8000 && sr <= 192000) {
 						settings._samplerate = sr;
 					} else {
-						fprintf(stderr, "Invalid Samplerate\n");
+						cerr << "Invalid sample rate (expected 8000 to 192000 Hz).\n";
+						return EXIT_FAILURE;
 					}
 				}
 				break;
@@ -342,10 +348,19 @@ int main (int argc, char* argv[])
 		settings._samplerate = s->nominal_sample_rate ();
 	}
 
-	export_session (s, outfile, settings);
+	int result = EXIT_FAILURE;
+	try {
+		if (export_session (s, outfile, settings) == 0) {
+			result = EXIT_SUCCESS;
+		}
+	} catch (std::exception const& e) {
+		cerr << "Export failed: " << e.what () << endl;
+	} catch (Glib::Error const& e) {
+		cerr << "Export failed: " << e.what () << endl;
+	}
 
 	SessionUtils::unload_session(s);
 	SessionUtils::cleanup();
 
-	return 0;
+	return result;
 }
