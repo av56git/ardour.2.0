@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <stdint.h>
 
 #include "pbd/pthread_utils.h"
@@ -109,7 +110,7 @@ private:
 	uint8_t*                  _response;
 	PBD::Semaphore            _sem;
 	PBD::Thread*              _thread;
-	bool                      _exit;
+	std::atomic<bool>         _exit;
 	bool                      _synchronous;
 };
 

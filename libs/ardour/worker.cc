@@ -59,6 +59,9 @@ Worker::~Worker()
 bool
 Worker::schedule(uint32_t size, const void* data)
 {
+	if (size && !data) {
+		return false;
+	}
 	if (_synchronous || !_requests) {
 		_workee->work(*this, size, data);
 		emit_responses ();
@@ -70,7 +73,7 @@ Worker::schedule(uint32_t size, const void* data)
 	if (_requests->write((const uint8_t*)&size, sizeof(size)) != sizeof(size)) {
 		return false;
 	}
-	if (_requests->write((const uint8_t*)data, size) != size) {
+	if (size && _requests->write((const uint8_t*)data, size) != size) {
 		return false;
 	}
 	_sem.signal();
@@ -80,13 +83,13 @@ Worker::schedule(uint32_t size, const void* data)
 bool
 Worker::respond(uint32_t size, const void* data)
 {
-	if (_responses->write_space() < size + sizeof(size)) {
+	if ((size && !data) || _responses->write_space() < size + sizeof(size)) {
 		return false;
 	}
 	if (_responses->write((const uint8_t*)&size, sizeof(size)) != sizeof(size)) {
 		return false;
 	}
-	if (_responses->write((const uint8_t*)data, size) != size) {
+	if (size && _responses->write((const uint8_t*)data, size) != size) {
 		return false;
 	}
 	return true;
@@ -127,8 +130,10 @@ Worker::emit_responses()
 		}
 		/* read and send response */
 		_responses->read((uint8_t*)&size, sizeof(size));
-		_responses->read(_response, size);
-		_workee->work_response(size, _response);
+		if (size) {
+			_responses->read (_response, size);
+		}
+		_workee->work_response (size, size ? _response : nullptr);
 		read_space -= sizeof(size) + size;
 	}
 }
@@ -160,6 +165,13 @@ Worker::run()
 		if (_requests->read((uint8_t*)&size, sizeof(size)) < sizeof(size)) {
 			PBD::error << "Worker: Error reading size from request ring"
 			           << endmsg;
+			continue;
+		}
+
+		/* LV2 allows a work request with no payload, including the first
+		 * request before a buffer has been allocated. */
+		if (!size) {
+			_workee->work (*this, 0, nullptr);
 			continue;
 		}
 
