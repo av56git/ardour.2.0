@@ -423,6 +423,16 @@ static void reaper (ARDOUR::SystemExec* x)
 	delete x;
 }
 
+static bool
+confirm_lua_command (std::string const& command)
+{
+	ArdourMessageDialog md (_("Allow this Lua script to run an external command?"), false, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_YES_NO, true);
+	md.set_title (_("Lua Script Permissions"));
+	md.set_secondary_text (command, false);
+	md.set_default_response (Gtk::RESPONSE_NO);
+	return md.run () == Gtk::RESPONSE_YES;
+}
+
 static int
 lua_forkexec (lua_State *L)
 {
@@ -439,9 +449,20 @@ lua_forkexec (lua_State *L)
 			return 1;
 		case ARDOUR::LuaSystemExecAsk:
 			{
-				ArdourMessageDialog md (string_compose (_("Allow Lua to run '%1'?"), luaL_checkstring (L, 1)), false, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_YES_NO, true);
-				md.set_title (_("Overwriting slot"));
-				if (md.run () != Gtk::RESPONSE_YES) {
+				/* Show each argument separately, including spaces within arguments. */
+				for (int i = 1; i <= argc; ++i) {
+					luaL_checkstring (L, i);
+				}
+				std::string command;
+				for (int i = 1; i <= argc; ++i) {
+					char* arg = g_shell_quote (lua_tostring (L, i));
+					if (i > 1) {
+						command += ' ';
+					}
+					command += arg;
+					g_free (arg);
+				}
+				if (!confirm_lua_command (command)) {
 					luabridge::Stack<bool>::push (L, false);
 					return 1;
 				}
@@ -478,12 +499,8 @@ lua_exec (std::string cmd)
 		case ARDOUR::LuaSystemExecBlock:
 			return -1;
 		case ARDOUR::LuaSystemExecAsk:
-			{
-				ArdourMessageDialog md (string_compose (_("Allow Lua to run '%1'?"), cmd), false, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_YES_NO, true);
-				md.set_title (_("Overwriting slot"));
-				if (md.run () != Gtk::RESPONSE_YES) {
-					return -1;
-				}
+			if (!confirm_lua_command (cmd)) {
+				return -1;
 			}
 			break;
 	}

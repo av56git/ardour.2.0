@@ -2618,6 +2618,19 @@ RCOptionEditor::RCOptionEditor ()
 		     sigc::mem_fun (UIConfiguration::instance(), &UIConfiguration::set_save_export_mixer_screenshot)
 		     ));
 
+	add_option (_("General"), new OptionEditorHeading (_("Lua Scripts")));
+	auto lua_exec = new ComboOption<LuaSystemExecMode> (
+		"lua-system-exec_mode",
+		_("External commands from Lua scripts"),
+		sigc::mem_fun (UIConfiguration::instance (), &UIConfiguration::get_lua_system_exec_mode),
+		sigc::mem_fun (UIConfiguration::instance (), &UIConfiguration::set_lua_system_exec_mode));
+	lua_exec->add (LuaSystemExecBlock, _("Block"));
+	lua_exec->add (LuaSystemExecAsk, _("Ask every time"));
+	lua_exec->add (LuaSystemExecAllow, _("Allow"));
+	Gtkmm2ext::UI::instance ()->set_tip (lua_exec->tip_widget (),
+		_("Controls whether Lua scripts in the user interface can start external programs. Sandboxed scripts cannot use these commands."));
+	add_option (_("General"), lua_exec);
+
 #if defined PHONE_HOME && !defined MIXBUS
 	add_option (_("General"), new OptionEditorHeading (_("New Version Check")));
 	bo = new BoolOption (

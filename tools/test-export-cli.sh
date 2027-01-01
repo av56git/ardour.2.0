@@ -77,7 +77,33 @@ cmp "$work/out.wav" "$audio/input.wav"
 
 # Normalization finishes on a separate processing pass. The final file must
 # be closed and visible at its default path before success is reported.
-"$exporter" -n -B "$session" Original
+# Verify that a session script runs during rendering in the restricted
+# real-time environment. Work only on this test's private session file.
+python3 - "$session/Original.ardour" <<'PY'
+import base64
+import pathlib
+import sys
+import xml.etree.ElementTree as ET
+
+path = pathlib.Path(sys.argv[1])
+tree = ET.parse(path)
+script = tree.find(".//Script[@lua]")
+assert script is not None
+probe = b"""scripts = { probe = { f = [[
+local sent = false
+return function (n)
+    if not sent and Session:engine():freewheeling() then
+        assert (os == nil and io == nil and PBD.remove_directory == nil)
+        print ("restricted-export-callback")
+        sent = true
+    end
+end
+]] } }"""
+script.text = base64.b64encode(probe).decode("ascii")
+tree.write(path, encoding="utf-8", xml_declaration=True)
+PY
+"$exporter" -n -B "$session" Original 2>&1 | tee "$work/normalize.log"
+grep -Fq 'restricted-export-callback' "$work/normalize.log"
 python3 - "$session/export/session.wav" <<'PY'
 import pathlib
 import sys

@@ -25,3 +25,6 @@ echo 'error ("diagnostic")' > "$work/input.lua"
 check_error - 'stdin:1: diagnostic'
 echo 'print ("completed")' | gtk2_ardour/arlua - > "$work/log" 2>&1
 grep -q '^completed$' "$work/log"
+
+# The standalone interpreter has no UI to approve external commands.
+echo 'assert (os.execute == nil and os.forkexec == nil)' | gtk2_ardour/arlua -
