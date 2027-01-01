@@ -167,6 +167,7 @@ using namespace Temporal;
 
 bool Session::_disable_all_loaded_plugins = false;
 bool Session::_bypass_all_loaded_plugins = false;
+bool Session::_disable_lua_scripts = false;
 std::atomic<unsigned int> Session::_name_id_counter (0);
 
 PBD::Signal<void(std::string)> Session::Dialog;
@@ -330,6 +331,7 @@ Session::Session (AudioEngine &eng,
 	, _bundles (new BundleList)
 	, _bundle_xml_node (0)
 	, _engine_state (0)
+	, _lua_script_state (0)
 	, _clicking (false)
 	, _click_rec_only (false)
 	, click_data (0)
@@ -732,6 +734,7 @@ Session::destroy ()
 	/* clear state tree so that no references to objects are held any more */
 
 	delete _engine_state;
+	delete _lua_script_state;
 
 	{
 		PBD::Mutex::Lock lm (port_state_lock);

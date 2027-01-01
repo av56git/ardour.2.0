@@ -1119,6 +1119,12 @@ public:
 	static bool get_bypass_all_loaded_plugins() {
 		return _bypass_all_loaded_plugins;
 	}
+	static void set_disable_lua_scripts (bool yn) {
+		_disable_lua_scripts = yn;
+	}
+	static bool get_disable_lua_scripts () {
+		return _disable_lua_scripts;
+	}
 
 	uint32_t next_send_id();
 	uint32_t next_surround_send_id();
@@ -2212,6 +2218,7 @@ private:
 	int load_bundles (XMLNode const &);
 
 	mutable XMLNode* _engine_state;
+	mutable XMLNode* _lua_script_state;
 
 	int  backend_sync_callback (TransportState, samplepos_t);
 
@@ -2322,6 +2329,7 @@ private:
 
 	static bool _disable_all_loaded_plugins;
 	static bool _bypass_all_loaded_plugins;
+	static bool _disable_lua_scripts;
 
 	mutable bool have_looped; ///< Used in \ref audible_sample
 
