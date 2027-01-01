@@ -2052,7 +2052,7 @@ msgstr "AAF: la clip non ha essenza."
 
 #: ardour_ui_aaf.cc:616
 msgid "AAF: Audio essence pointer is missing an audio essence file entry"
-msgstr ""
+msgstr "AAF: manca la voce del file audio a cui punta il riferimento al contenuto audio"
 
 #: ardour_ui_aaf.cc:656
 msgid "AAF: Could not create new region for clip '%1': Region has no source"
@@ -13313,7 +13313,7 @@ msgstr "Nota finale:"
 
 #: patch_change_widget.cc:817 patch_change_widget.cc:836
 msgid "Trigger Patch Select"
-msgstr ""
+msgstr "Selezione della patch del trigger"
 
 #: patch_change_widget.cc:821
 msgid "Chn %1"
@@ -14305,7 +14305,7 @@ msgstr "Uscita LTC"
 
 #: port_group.cc:526
 msgid "Control Surface"
-msgstr ""
+msgstr "Superficie di controllo"
 
 #: port_group.cc:573
 msgid "MMC in"
@@ -20489,7 +20489,7 @@ msgstr ""
 msgid ""
 "If selected, this clip can 'take over' playback in the playback position of "
 "the prior clip"
-msgstr ""
+msgstr "Se selezionata, questa clip riprende la riproduzione dalla posizione raggiunta dalla clip precedente"
 
 #: slot_properties_box.cc:396
 msgid ""
@@ -21816,11 +21816,11 @@ msgstr "Pulisci la casella selezionata"
 
 #: trigger_page.cc:986
 msgid "Trigger Cue %1"
-msgstr ""
+msgstr "Avvia il cue %1"
 
 #: trigger_page.cc:994
 msgid "Trigger Slot %1/%2"
-msgstr ""
+msgstr "Attiva lo slot %1/%2"
 
 #: trigger_page.cc:999 trigger_page.cc:1000
 msgid "Stop Cues %1"
@@ -21856,7 +21856,7 @@ msgstr ""
 
 #: trigger_ui.cc:154
 msgid "Set Trigger Color"
-msgstr ""
+msgstr "Imposta il colore del trigger"
 
 #: trigger_ui.cc:183
 msgid "Select file to load into slot"
@@ -26741,3 +26741,67 @@ msgstr "Nessuna sessione trovata"
 #: editor_snapshots.cc
 msgid "A snapshot with this name already exists. Choose another name."
 msgstr "Esiste già un’istantanea con questo nome. Scegli un altro nome."
+
+#: ardour_ui_ed.cc
+msgid "Find Command..."
+msgstr "Cerca comando..."
+
+#: ardour_ui_ed.cc
+msgid "Find Command"
+msgstr "Cerca comando"
+
+#: ardour_ui_ed.cc
+msgid "Command"
+msgstr "Comando"
+
+#: ardour_ui_ed.cc
+msgid "Menu"
+msgstr "Menu"
+
+#: ardour_ui_ed.cc
+msgid "No matching commands"
+msgstr "Nessun comando trovato"
+
+#: plugin_dspload_window.cc
+msgid "No plugins are reporting DSP load."
+msgstr "Nessun plugin comunica il proprio carico DSP."
+
+#: luainstance.cc
+msgid "Allow this Lua script to run an external command?"
+msgstr "Consentire allo script Lua di eseguire un comando esterno?"
+
+#: luainstance.cc
+msgid "Lua Script Permissions"
+msgstr "Permessi degli script Lua"
+
+#: rc_option_editor.cc
+msgid "External commands from Lua scripts"
+msgstr "Comandi esterni degli script Lua"
+
+#: rc_option_editor.cc
+msgid "Block"
+msgstr "Blocca"
+
+#: rc_option_editor.cc
+msgid "Ask every time"
+msgstr "Chiedi ogni volta"
+
+#: rc_option_editor.cc
+msgid "Allow"
+msgstr "Consenti"
+
+#: rc_option_editor.cc
+msgid "Controls whether Lua scripts in the user interface can start external programs. Sandboxed scripts cannot use these commands."
+msgstr "Stabilisce se gli script Lua dell’interfaccia possono avviare programmi esterni. Gli script eseguiti nella sandbox non possono usare questi comandi."
+
+#: session_dialog.cc
+msgid "Disable session Lua scripts"
+msgstr "Disattiva gli script Lua della sessione"
+
+#: session_dialog.cc
+msgid "Skip scripts and Lua processors stored in the session. Their settings are preserved when saving."
+msgstr "Ignora gli script e i processori Lua inclusi nella sessione. Le loro impostazioni vengono conservate al salvataggio."
+
+#: opts.cc
+msgid "  --disable-lua-scripts       Do not load Lua scripts from the session file (paranoid mode)\n"
+msgstr "  --disable-lua-scripts       Non caricare gli script Lua inclusi nel file di sessione\n"
