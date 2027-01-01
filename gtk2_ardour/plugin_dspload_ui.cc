@@ -87,7 +87,6 @@ PluginLoadStatsGui::update_cpu_label()
 		_lbl_max.set_text (string_compose (_("%1 [ms]"), rint (_max / 10.) / 100.));
 		_lbl_avg.set_text (string_compose (_("%1 [ms]"), rint (_avg) / 1000.));
 		_lbl_dev.set_text (string_compose (_("%1 [ms]"), rint (_dev) / 1000.));
-		_lbl_dev.set_text (string_compose (_("%1 [ms]"), rint (_dev) / 1000.));
 	} else {
 		_valid = false;
 		_lbl_min.set_text ("-");
@@ -125,6 +124,11 @@ PluginLoadStatsGui::draw_bar (GdkEventExpose* ev)
 	const int w = x1 - x0;
 	const int h = y1 - y0;
 	const double cycle_ms = ARDOUR::AudioEngine::instance()->usecs_per_cycle () / 1000.0;
+
+	if (cycle_ms <= 0 || w <= 0 || h <= 0) {
+		cairo_destroy (cr);
+		return true;
+	}
 
 	const double base_mult = std::max (1.0, cycle_ms / 2.0);
 	const double log_base = log1p (base_mult);
@@ -202,7 +206,7 @@ PluginLoadStatsGui::draw_bar (GdkEventExpose* ev)
 		cairo_set_source_rgba (cr, 1., 1., 1., 1.);
 		cairo_stroke (cr);
 
-		cairo_move_to (cr, x0 + dx + .5 * text_width, y1 + 1);
+		cairo_move_to (cr, x0 + dx - .5 * text_width, y1 + 1);
 		cairo_set_source_rgb (cr, fg.get_red_p (), fg.get_green_p (), fg.get_blue_p ());
 		pango_cairo_show_layout (cr, layout->gobj ());
 	}
@@ -222,7 +226,7 @@ PluginLoadStatsGui::draw_bar (GdkEventExpose* ev)
 
 	if (_valid) {
 		double xavg = round (DEFLECT(_avg / 1000.));
-		double xd0 = DEFLECT((_avg - _dev) / 1000.);
+		double xd0 = DEFLECT(std::max (0., _avg - _dev) / 1000.);
 		double xd1 = DEFLECT((_avg + _dev) / 1000.);
 
 		cairo_move_to (cr, x0 + xavg + .5, y0 - 1);

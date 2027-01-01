@@ -38,9 +38,10 @@ PluginDSPLoadWindow::PluginDSPLoadWindow ()
 	, _sort_avg_button (_("Sort by Average Load"))
 	, _sort_max_button (_("Sort by Worst-Case Load"))
 {
-	_scroller.set_border_width (0);
+	set_default_size (720, 340);
+	_scroller.set_border_width (8);
 	_scroller.set_shadow_type (Gtk::SHADOW_NONE);
-	_scroller.set_policy (Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+	_scroller.set_policy (Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
 	_scroller.add (_box);
 
 	_reset_button.set_name ("generic button");
@@ -120,7 +121,7 @@ struct DSPLoadSorter
 	bool _avg;
 	DSPLoadSorter (bool avg) : _avg (avg) {}
 	bool operator() (PluginLoadStatsGui* a, PluginLoadStatsGui* b) {
-		return _avg ? (a->dsp_avg () < b->dsp_avg ()) : (a->dsp_max () < b->dsp_max ());
+		return _avg ? (a->dsp_avg () > b->dsp_avg ()) : (a->dsp_max () > b->dsp_max ());
 	}
 };
 
@@ -138,7 +139,7 @@ PluginDSPLoadWindow::sort_by_stats (bool avg)
 		}
 	}
 	pl.sort (DSPLoadSorter (avg));
-	uint32_t pos = 0;
+	uint32_t pos = 1; // Keep the controls above the heaviest plugins.
 	for (std::list<PluginLoadStatsGui*>::iterator i = pl.begin(); i != pl.end(); ++i, ++pos) {
 		Gtk::Container* p = (*i)->get_parent();
 		assert (p);
@@ -153,9 +154,6 @@ PluginDSPLoadWindow::drop_references ()
 	for (std::list<Gtk::Widget*>::iterator child = children.begin(); child != children.end(); ++child) {
 		(*child)->hide ();
 		_box.remove (**child);
-		if (*child != &_ctrlbox) {
-			delete *child;
-		}
 	}
 	_route_connections.drop_connections ();
 	_processor_connections.drop_connections ();
@@ -196,13 +194,17 @@ PluginDSPLoadWindow::refill_processors ()
 		add_pluginsert_to_display (iop, iop->is_pre () ? _("I/O Pre") : _("I/O Post"));
 	}
 
-	if (_box.get_children().size() == 0) {
-		_box.add (*Gtk::manage (new Gtk::Label (_("No Plugins"))));
+	auto const count = _box.get_children ().size ();
+	if (!count) {
+		_box.add (*Gtk::manage (new Gtk::Label (_("No plugins are reporting DSP load."))));
 		_box.show_all ();
-	} else if (_box.get_children().size() > 1) {
-		_box.pack_start (_ctrlbox, Gtk::PACK_SHRINK, 2);
-		_ctrlbox.show ();
+		return;
 	}
+	_box.pack_start (_ctrlbox, Gtk::PACK_SHRINK, 2);
+	_box.reorder_child (_ctrlbox, 0);
+	_sort_avg_button.set_sensitive (count > 1);
+	_sort_max_button.set_sensitive (count > 1);
+	_ctrlbox.show ();
 }
 
 void
@@ -225,7 +227,7 @@ PluginDSPLoadWindow::add_pluginsert_to_display (std::shared_ptr<PlugInsertBase> 
 	PluginLoadStatsGui* plsg = new PluginLoadStatsGui (p);
 
 	std::string name = route_name + " - " + p->plugin ()->name ();
-	Gtk::Frame* frame = new Gtk::Frame (name.c_str());
+	Gtk::Frame* frame = Gtk::manage (new Gtk::Frame (name.c_str ()));
 	frame->add (*Gtk::manage (plsg));
 	_box.pack_start (*frame, Gtk::PACK_SHRINK, 2);
 
