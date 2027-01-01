@@ -430,6 +430,25 @@ lua_forkexec (lua_State *L)
 	if (argc == 0) {
 		return luaL_argerror (L, 1, "invalid number of arguments, forkexec (command, ...)");
 	}
+
+	switch (UIConfiguration::instance().get_lua_system_exec_mode ()) {
+		case ARDOUR::LuaSystemExecAllow:
+			break;
+		case ARDOUR::LuaSystemExecBlock:
+			luabridge::Stack<bool>::push (L, false);
+			return 1;
+		case ARDOUR::LuaSystemExecAsk:
+			{
+				ArdourMessageDialog md (string_compose (_("Allow Lua to run '%1'?"), luaL_checkstring (L, 1)), false, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_YES_NO, true);
+				md.set_title (_("Overwriting slot"));
+				if (md.run () != Gtk::RESPONSE_YES) {
+					luabridge::Stack<bool>::push (L, false);
+					return 1;
+				}
+			}
+			break;
+	}
+
 	// args are free()ed in ~SystemExec
 	char** args = (char**) malloc ((argc + 1) * sizeof(char*));
 	for (int i = 0; i < argc; ++i) {
@@ -453,6 +472,21 @@ lua_forkexec (lua_State *L)
 static int
 lua_exec (std::string cmd)
 {
+	switch (UIConfiguration::instance().get_lua_system_exec_mode ()) {
+		case ARDOUR::LuaSystemExecAllow:
+			break;
+		case ARDOUR::LuaSystemExecBlock:
+			return -1;
+		case ARDOUR::LuaSystemExecAsk:
+			{
+				ArdourMessageDialog md (string_compose (_("Allow Lua to run '%1'?"), cmd), false, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_YES_NO, true);
+				md.set_title (_("Overwriting slot"));
+				if (md.run () != Gtk::RESPONSE_YES) {
+					return -1;
+				}
+			}
+			break;
+	}
 	// args are free()ed in ~SystemExec
 	char** args = (char**) malloc (4 * sizeof(char*));
 	args[0] = strdup ("/bin/sh");
@@ -1150,6 +1184,7 @@ LuaInstance::register_classes (lua_State* L, bool sandbox)
 		.beginClass <UIConfiguration> ("UIConfiguration")
 		.addFunction ("set_modifier", (void (UIConfiguration::*)(std::string const&, std::string const&))&UIConfiguration::set_modifier)
 #undef  UI_CONFIG_VARIABLE
+#define LUABINDINGS
 
 #define UI_CONFIG_VARIABLE(Type,var,name,value) \
 		.addFunction ("get_" # var, &UIConfiguration::get_##var) \
@@ -1159,6 +1194,7 @@ LuaInstance::register_classes (lua_State* L, bool sandbox)
 #include "ui_config_vars.inc.h"
 
 #undef UI_CONFIG_VARIABLE
+#undef LUABINDINGS
 		.endClass()
 
 		/* enums */
@@ -1553,6 +1589,10 @@ LuaInstance::session_going_away ()
 	ENSURE_GUI_THREAD (*this, &LuaInstance::session_going_away);
 	second_connection.disconnect ();
 	point_one_second_connection.disconnect ();
+
+	while (!_callbacks.empty ()) {
+		unregister_lua_slot (_callbacks.begin()->first);
+	}
 
 	(*_lua_clear)();
 	for (int i = 0; i < MAX_LUA_ACTION_SCRIPTS; ++i) {
@@ -2393,8 +2433,6 @@ LuaCallback::session_going_away ()
 
 	SessionHandlePtr::session_going_away ();
 	_session = 0;
-
-	drop_callback (); /* EMIT SIGNAL */
 }
 
 void
