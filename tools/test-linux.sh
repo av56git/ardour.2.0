@@ -24,7 +24,7 @@ cp -a libs/ardour/test/data "$work/data"
 )
 bash libs/pbd/run-tests.sh
 for test in auditioner-routing export-cli lua-errors lv2-worker-shutdown \
-            midi-save-failure midnam-shutdown port-connection-failure \
+            midi-save-failure missing-plugin midnam-shutdown port-connection-failure \
             session-event-shutdown session-recovery snapshot-switch; do
     echo "Running $test"
     timeout 300 "tools/test-$test.sh"

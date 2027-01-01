@@ -256,7 +256,19 @@ SessionDialog::SessionDialog (DialogTab initial_tab, const std::string& session_
 
 	HBox* abx = manage (new HBox (false, 5));
 	abx->pack_end (*bbox, false, false);
-	abx->pack_start (_disable_plugins, true, true);
+	_disable_lua_scripts.set_label (_("Disable session Lua scripts"));
+	_disable_lua_scripts.set_tooltip_text (_("Skip scripts and Lua processors stored in the session. Their settings are preserved when saving."));
+	_disable_lua_scripts.set_active (ARDOUR::Session::get_disable_lua_scripts ());
+	signal_response ().connect ([this] (int response) {
+		if (response == RESPONSE_ACCEPT) {
+			ARDOUR::Session::set_disable_lua_scripts (_disable_lua_scripts.get_active ());
+		}
+	});
+
+	VBox* safeguards = manage (new VBox (false, 2));
+	safeguards->pack_start (_disable_plugins, PACK_SHRINK);
+	safeguards->pack_start (_disable_lua_scripts, PACK_SHRINK);
+	abx->pack_start (*safeguards, true, true);
 
 	get_action_area ()->add (*abx);
 #endif

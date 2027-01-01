@@ -104,6 +104,14 @@ tree.write(path, encoding="utf-8", xml_declaration=True)
 PY
 "$exporter" -n -B "$session" Original 2>&1 | tee "$work/normalize.log"
 grep -Fq 'restricted-export-callback' "$work/normalize.log"
+cp "$session/Original.ardour" "$work/before-safe-export"
+"$exporter" --disable-lua-scripts -o "$work/safe.wav" "$session" Original > "$work/safe.log" 2>&1
+test -s "$work/safe.wav"
+if grep -Fq 'restricted-export-callback' "$work/safe.log"; then
+    echo "Disabled script ran during export" >&2
+    exit 1
+fi
+cmp "$work/before-safe-export" "$session/Original.ardour"
 python3 - "$session/export/session.wav" <<'PY'
 import pathlib
 import sys

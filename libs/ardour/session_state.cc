@@ -2227,7 +2227,7 @@ Session::state (SessionSaveDisposition ssd, snapshot_t snapshot_type) const
 		node->add_child_copy (*_extra_xml);
 	}
 
-	if (get_disable_lua_scripts ()) {
+	if (lua_scripts_disabled ()) {
 		if (_lua_script_state) {
 			node->add_child_copy (*_lua_script_state);
 		}
@@ -2757,26 +2757,27 @@ Session::set_state (const XMLNode& node, int version)
 		ControlProtocolManager::instance().set_state (*child, version);
 	}
 
-	if ((child = find_named_node (node, "Script"))) {
+	child = find_named_node (node, "Script");
+	if (lua_scripts_disabled ()) {
+		/* Preserve the entire node, including an empty script list. */
+		XMLNode* saved = child ? new XMLNode (*child) : nullptr;
+		delete _lua_script_state;
+		_lua_script_state = saved;
+	} else if (child) {
 		for (XMLNodeList::const_iterator n = child->children ().begin (); n != child->children ().end (); ++n) {
 			if (!(*n)->is_content ()) { continue; }
-			if (get_disable_lua_scripts ()) {
-				delete _lua_script_state;
-				_lua_script_state = new XMLNode (*child);
-			} else {
-				gsize size;
-				guchar* buf = g_base64_decode ((*n)->content ().c_str (), &size);
-				try {
-					PBD::Mutex::Lock lm (lua_lock);
-					(*_lua_load)(std::string ((const char*)buf, size));
-				} catch (luabridge::LuaException const& e) {
+			gsize size;
+			guchar* buf = g_base64_decode ((*n)->content ().c_str (), &size);
+			try {
+				PBD::Mutex::Lock lm (lua_lock);
+				(*_lua_load)(std::string ((const char*)buf, size));
+			} catch (luabridge::LuaException const& e) {
 #ifndef NDEBUG
-					cerr << "LuaException:" << e.what () << endl;
+				cerr << "LuaException:" << e.what () << endl;
 #endif
-					warning << "LuaException: " << e.what () << endmsg;
-				} catch (...) { }
-				g_free (buf);
-			}
+				warning << "LuaException: " << e.what () << endmsg;
+			} catch (...) { }
+			g_free (buf);
 		}
 	}
 

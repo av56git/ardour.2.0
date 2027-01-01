@@ -246,6 +246,7 @@ private:
 
 	/* --disable plugins UI */
 	Gtk::CheckButton _disable_plugins;
+	Gtk::CheckButton _disable_lua_scripts;
 	void disable_plugins_clicked ();
 
 	/* meta-template */

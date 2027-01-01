@@ -331,6 +331,7 @@ Session::Session (AudioEngine &eng,
 	, _bundles (new BundleList)
 	, _bundle_xml_node (0)
 	, _engine_state (0)
+	, _session_lua_disabled (get_disable_lua_scripts ())
 	, _lua_script_state (0)
 	, _clicking (false)
 	, _click_rec_only (false)

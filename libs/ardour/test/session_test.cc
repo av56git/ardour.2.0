@@ -195,3 +195,41 @@ SessionTest::pan_buffers_grow ()
 		buffers->pan_automation_buffer[channel][larger - 1] = 0;
 	}
 }
+
+void
+SessionTest::preserve_disabled_scripts ()
+{
+	string const dir = Glib::build_filename (new_test_output_dir (), "Scripts");
+	string const path = Glib::build_filename (dir, "Scripts.ardour");
+	create_and_start_dummy_backend ();
+	std::unique_ptr<Session> session (load_session (dir, "Scripts"));
+	CPPUNIT_ASSERT_EQUAL (0, session->save_state ());
+	session.reset ();
+	stop_and_destroy_backend ();
+
+	XMLTree original;
+	CPPUNIT_ASSERT (original.read (path));
+	XMLNode* script = original.root ()->child ("Script");
+	CPPUNIT_ASSERT (script);
+	/* A fresh serialization would lose this extra property. */
+	script->set_property ("test-marker", "preserve");
+	CPPUNIT_ASSERT (original.write ());
+
+	create_and_start_dummy_backend ();
+	bool const previous = Session::get_disable_lua_scripts ();
+	Session::set_disable_lua_scripts (true);
+	session.reset (load_session (dir, "Scripts"));
+	/* Opening another session with scripts enabled must not affect this save. */
+	Session::set_disable_lua_scripts (false);
+	CPPUNIT_ASSERT (session->lua_scripts_disabled ());
+	CPPUNIT_ASSERT_EQUAL (0, session->save_state ("Copy"));
+	session.reset ();
+	Session::set_disable_lua_scripts (previous);
+	stop_and_destroy_backend ();
+
+	XMLTree saved;
+	CPPUNIT_ASSERT (saved.read (Glib::build_filename (dir, "Copy.ardour")));
+	XMLNode* copy = saved.root ()->child ("Script");
+	CPPUNIT_ASSERT (copy);
+	CPPUNIT_ASSERT (*copy == *script);
+}

@@ -232,6 +232,7 @@ static void usage () {
 	printf ("Options:\n\
   -b, --bitdepth <depth>     set export-format (16, 24, 32, float)\n\
   -B, --broadcast            include broadcast wave header\n\
+      --disable-lua-scripts  skip bundled Lua scripts and Lua processors\n\
   -h, --help                 display this help and exit\n\
   -n, --normalize            normalize signal level (to 0dBFS)\n\
   -o, --output  <file>       export output file name\n\
@@ -260,6 +261,7 @@ int main (int argc, char* argv[])
 	const char *optstring = "b:Bhno:s:V";
 
 	const struct option longopts[] = {
+		{ "disable-lua-scripts", 0, 0, 0x100 },
 		{ "bitdepth",   1, 0, 'b' },
 		{ "broadcast",  0, 0, 'B' },
 		{ "help",       0, 0, 'h' },
@@ -274,6 +276,10 @@ int main (int argc, char* argv[])
 	while (EOF != (c = getopt_long (argc, argv,
 					optstring, longopts, (int *) 0))) {
 		switch (c) {
+
+			case 0x100:
+				Session::set_disable_lua_scripts (true);
+				break;
 
 			case 'b':
 				if (!strcmp (optarg, "16")) {

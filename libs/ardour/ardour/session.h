@@ -1119,6 +1119,9 @@ public:
 	static bool get_bypass_all_loaded_plugins() {
 		return _bypass_all_loaded_plugins;
 	}
+	/* A choice made in the open dialog applies to the next session.
+	 * Saving the current one must keep its original script policy. */
+	bool lua_scripts_disabled () const { return _session_lua_disabled; }
 	static void set_disable_lua_scripts (bool yn) {
 		_disable_lua_scripts = yn;
 	}
@@ -2218,7 +2221,8 @@ private:
 	int load_bundles (XMLNode const &);
 
 	mutable XMLNode* _engine_state;
-	mutable XMLNode* _lua_script_state;
+	const bool _session_lua_disabled;
+	XMLNode* _lua_script_state;
 
 	int  backend_sync_callback (TransportState, samplepos_t);
 
